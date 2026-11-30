@@ -374,6 +374,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/AuditLogPage.vue'),
         meta: { title: '操作审计' },
       },
+      {
+        path: 'sales-template',
+        name: 'system-sales-template',
+        component: () => import('@/views/system/SalesTemplatePage.vue'),
+        meta: { title: '销售单模板' },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' },

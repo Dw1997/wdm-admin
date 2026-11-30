@@ -203,9 +203,9 @@
                   <n-input-number
                     v-if="item.can_create_receipt"
                     :value="getDraftQty(item)"
-                    :min="0.1"
-                    :step="1"
-                    :precision="1"
+                    :min="0.01"
+                    :step="0.01"
+                    :precision="2"
                     size="small"
                     style="width: 112px"
                     @update:value="(v: number | null) => setDraftQty(item.item_key, v)"
@@ -735,8 +735,9 @@ async function createReceiptsForGroups(groups: PurchasePlanGroup[]) {
         .filter((it) => it.can_create_receipt)
         .map((it) => ({
           spu_id: it.spu_id,
+          stock_group: it.stock_group || '',
           sku_id: it.sku_id,
-          quantity: getDraftQty(it).toFixed(1),
+          quantity: getDraftQty(it).toFixed(2),
           unit_cost: it.suggested_unit_cost,
         })),
     }))

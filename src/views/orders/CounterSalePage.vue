@@ -455,13 +455,15 @@ function sourceLabel(source: string): string {
 }
 function sanitizeQty(row: SaleRow, value: string): string {
   if (row.allowDecimal) {
-    return value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
+    const cleaned = value.replace(/[^\d.]/g, '').replace(/(\..*)\./g, '$1')
+    const [intPart, decPart] = cleaned.split('.')
+    return decPart === undefined ? intPart : `${intPart}.${decPart.slice(0, 2)}`
   }
   return value.replace(/[^\d]/g, '')
 }
 function fmtQty(value: string | number): string {
   const n = Number(value)
-  return Number.isFinite(n) ? String(Math.round(n * 1000) / 1000) : ''
+  return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : ''
 }
 function skuUnit(sku: ProductSKU): string {
   return String(sku.specs?.['规格'] || '')
@@ -999,7 +1001,7 @@ function drawReceipt(order: CounterOrder): HTMLCanvasElement {
     return s + '…'
   }
   const fmt2 = (v: string | number) => Number(v || 0).toFixed(2)
-  const fmtQty = (v: string | number) => String(Math.round(Number(v || 0) * 1000) / 1000)
+  const fmtQty = (v: string | number) => String(Math.round(Number(v || 0) * 100) / 100)
 
   center('味都美副食批零', 46, '700 22px ' + F)
   center('门店零售销售单', 76, '13px ' + F, '#555555')

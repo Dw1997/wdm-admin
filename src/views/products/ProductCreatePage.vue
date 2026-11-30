@@ -41,14 +41,14 @@
             />
           </div>
 
-          <div class="field-item span-4">
+          <div class="field-item span-5">
             <label class="field-label">默认货源</label>
             <n-radio-group v-model:value="form.supply_mode" size="small" class="supply-radio-group">
               <n-radio-button value="self">店家自己（记库存）</n-radio-button>
               <n-radio-button value="temp_pick">临时拿货（记应付）</n-radio-button>
             </n-radio-group>
           </div>
-          <div class="field-item span-4">
+          <div class="field-item span-5">
             <label class="field-label" :class="{ required: form.supply_mode === 'temp_pick' }">默认供应商</label>
             <n-select
               v-model:value="form.supplier_id"
@@ -57,16 +57,6 @@
               filterable
               :placeholder="form.supply_mode === 'temp_pick' ? '请选择同市场拿货供应商（必填）' : '不选则默认自营（0）'"
               clearable
-            />
-          </div>
-          <div class="field-item span-2">
-            <label class="field-label required">基础单位</label>
-            <!-- 库存按基础单位计数；称重商品填"斤"，瓶装填"瓶"（04 §2.2） -->
-            <n-auto-complete
-              v-model:value="form.base_unit"
-              :options="baseUnitOptions"
-              size="small"
-              placeholder="斤 / 个 / 瓶"
             />
           </div>
           <div class="field-item span-2">
@@ -81,22 +71,72 @@
         </div>
       </section>
 
-      <!-- 2. 规格与定价：商品属性 + SKU 紧凑表格一体 -->
+      <!-- 2. 规格与定价：销售单位与拆零 + 业务规格属性 + SKU 紧凑表格一体 -->
       <section class="card-section compact-card">
         <div class="section-head">
           <div class="section-head-left">
             <h3 class="section-title">规格与定价</h3>
             <n-tag size="small" :bordered="false" type="info">{{ skuList.length }} 个 SKU</n-tag>
+            <n-tag size="small" :bordered="false" type="success">库存基础单位：{{ effectiveBaseUnit }}</n-tag>
           </div>
-          <span class="section-tip">输入属性值按回车继续添加，自动按笛卡尔积生成 SKU；预估价仅供参考，保存后以服务端为准</span>
+          <span class="section-tip">默认生成主单位 SKU，可手动开启拆零并叠加业务属性自动乘积；同业务属性下大小单位共用库存</span>
+        </div>
+
+        <!-- 销售单位与拆零设置 -->
+        <div class="unit-split-bar">
+          <div class="unit-split-field">
+            <span class="unit-split-label required">主单位</span>
+            <n-auto-complete
+              v-model:value="form.main_unit"
+              :options="mainUnitOptions"
+              size="small"
+              placeholder="默认 件"
+              style="width: 100px"
+            />
+          </div>
+          <div class="unit-split-field">
+            <span class="unit-split-label">开启拆零</span>
+            <n-switch v-model:value="form.enable_split" size="small" />
+            <span class="unit-split-hint">{{ form.enable_split ? '已开启更小单位' : '仅按主单位售卖' }}</span>
+          </div>
+          <template v-if="form.enable_split">
+            <div class="unit-split-field">
+              <span class="unit-split-label required">拆零单位</span>
+              <n-auto-complete
+                v-model:value="form.split_unit"
+                :options="splitUnitOptions"
+                size="small"
+                placeholder="斤 / 瓶 / 包"
+                style="width: 108px"
+              />
+            </div>
+            <div class="unit-split-field">
+              <span class="unit-split-label required">换算</span>
+              <span class="ratio-text">1 {{ (form.main_unit || '件').trim() || '件' }} =</span>
+              <n-input-number
+                v-model:value="form.split_ratio"
+                :precision="2"
+                :min="0.01"
+                :show-button="false"
+                size="small"
+                placeholder="如 40 或 6"
+                style="width: 96px"
+              />
+              <span class="ratio-text">{{ (form.split_unit || '斤').trim() || '斤' }}</span>
+            </div>
+          </template>
         </div>
 
         <div class="attr-box">
+          <div class="attr-box-head">
+            <span class="attr-box-title">其他业务属性（可选）</span>
+            <span class="section-tip">如 干度：足干 / 九成干，回车继续添加；不同业务属性将独立统计库存</span>
+          </div>
           <div v-for="(attr, i) in form.sku_attributes" :key="i" class="attr-row">
             <n-input
               v-model:value="attr.name"
               size="small"
-              placeholder="属性名，如 规格"
+              placeholder="属性名，如 干度"
               class="attr-name-input"
               @keyup.enter="focusValue(i as number, 0)"
             />
@@ -107,7 +147,7 @@
                   :ref="(el: any) => setValueRef(i as number, vi as number, el)"
                   v-model:value="attr.values[vi]"
                   size="small"
-                  placeholder="属性值，如 1斤"
+                  placeholder="属性值，如 足干"
                   class="attr-val-input"
                   @keyup.enter="focusValue(i as number, (vi as number) + 1)"
                 />
@@ -145,7 +185,13 @@
           <div v-for="sku in skuList" :key="JSON.stringify(sku.specs)" class="sku-tr">
             <div class="sku-cell cell-specs">
               <div class="spec-tags">
-                <n-tag v-for="(value, key) in sku.specs" :key="key" size="small" :bordered="false">
+                <n-tag
+                  v-for="(value, key) in sku.specs"
+                  :key="key"
+                  size="small"
+                  :bordered="false"
+                  :type="key === '规格' ? 'info' : 'default'"
+                >
                   {{ key }}：{{ value }}
                 </n-tag>
               </div>
@@ -153,8 +199,8 @@
 
             <div class="sku-cell">
               <div class="unit-input-wrap">
-                <n-input-number v-model:value="sku.base_qty" :precision="1" :min="0.1" :show-button="false" size="small" />
-                <span class="unit-suffix">{{ form.base_unit || '基础' }}</span>
+                <n-input-number v-model:value="sku.base_qty" :precision="2" :min="0.01" :show-button="false" size="small" />
+                <span class="unit-suffix">{{ effectiveBaseUnit }}</span>
               </div>
               <label class="cell-sub-toggle">
                 <n-switch v-model:value="sku.allow_decimal" size="small" />
@@ -166,8 +212,8 @@
               <n-input-number v-model:value="sku.cost_price" :precision="2" :min="0" :show-button="false" size="small" placeholder="成本价">
                 <template #prefix>¥</template>
               </n-input-number>
-              <div class="cell-sub-metric" :class="{ 'cost-warning': costMismatch }">
-                折合 ¥{{ costPerBase(sku).toFixed(2) }}/{{ form.base_unit || '单位' }}
+              <div class="cell-sub-metric" :class="{ 'cost-warning': isRowCostMismatch(sku) }">
+                折合 ¥{{ costPerBase(sku).toFixed(2) }}/{{ effectiveBaseUnit }}
               </div>
             </div>
 
@@ -216,7 +262,7 @@
         <div v-else class="sku-empty-bar">在上方输入商品属性名与属性值后，这里将自动生成 SKU 行</div>
 
         <n-alert v-if="costMismatch" type="warning" :bordered="false" class="cost-alert">
-          各规格折合每基础单位的成本相差超过 30%，请确认换算数量没有填错（不阻止保存）。
+          同规格组内各包装单位折合每基础单位的成本相差超过 30%，请确认换算数量没有填错（不阻止保存）。
         </n-alert>
       </section>
 
@@ -337,8 +383,13 @@ const skuList = ref<SkuRow[]>([])
 // 供应商下拉选项：GET /vendors（Apifox 505911554）
 const supplierOptions = ref<{ label: string; value: number }[]>([])
 
+const UNIT_SPEC_KEY = '规格'
+const WEIGHT_UNITS = new Set(['斤', '两', '公斤', '千克', '克', 'kg', 'g'])
+
 const isEdit = computed(() => !!route.params.id)
 const editId = computed(() => Number(route.params.id))
+const isInitializing = ref(false)
+const loadedBaseUnit = ref('')
 
 const form = reactive<any>({
   id: 0,
@@ -350,7 +401,11 @@ const form = reactive<any>({
   description: '',
   status: 1,
   is_miniprogram: false,
-  base_unit: '斤',
+  base_unit: '件',
+  main_unit: '件',
+  enable_split: false,
+  split_unit: '斤',
+  split_ratio: null as number | null,
   supply_mode: 'self' as 'self' | 'temp_pick',
   supplier_id: null as number | null,
   main_images: [] as string[],
@@ -373,7 +428,35 @@ function mapCats(nodes: Category[]): any[] {
 
 const cascaderOptions = computed(() => mapCats(categoryTree.value))
 
-const baseUnitOptions = ['斤', '个', '瓶', '包', '件'].map((u) => ({ label: u, value: u }))
+const mainUnitOptions = ['件', '箱', '袋', '桶', '提'].map((u) => ({ label: u, value: u }))
+const splitUnitOptions = ['斤', '瓶', '包', '袋', '个', '盒', '两', '公斤'].map((u) => ({ label: u, value: u }))
+
+/** 当前生效的库存基础单位：关拆零=主单位，开拆零=拆零单位 */
+const effectiveBaseUnit = computed(() => {
+  if (form.enable_split) return (form.split_unit || '斤').trim() || '斤'
+  return (form.main_unit || '件').trim() || '件'
+})
+
+/** 销售单位维度取值 */
+const unitValues = computed<string[]>(() => {
+  const main = (form.main_unit || '件').trim() || '件'
+  if (!form.enable_split) return [main]
+  const sub = (form.split_unit || '斤').trim() || '斤'
+  return sub === main ? [main] : [main, sub]
+})
+
+function isWeightUnit(unit: string): boolean {
+  return WEIGHT_UNITS.has((unit || '').trim().toLowerCase())
+}
+
+/** 计算与后端一致的规格组键（剔除"规格"后按属性名排序拼接） */
+function stockGroupKey(specs: Record<string, string>): string {
+  return Object.entries(specs || {})
+    .filter(([k, v]) => k.trim() && k.trim() !== UNIT_SPEC_KEY && String(v ?? '').trim())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([k, v]) => `${k.trim()}:${String(v).trim()}`)
+    .join('/')
+}
 
 // 保存前的实时显示只是预估，以服务端计算为准（保存后列表和报价里的值都来自服务端）
 function calcDefaultPrice(r: SkuRow): number {
@@ -396,13 +479,31 @@ function costPerBase(r: SkuRow): number {
   return r.base_qty > 0 ? (Number(r.cost_price) || 0) / r.base_qty : 0
 }
 
-/** 同一 SPU 下各规格折合成本相差超过 30% 时标黄提示，不阻止保存（04 §3） */
-const costMismatch = computed(() => {
-  const vals = skuList.value.map(costPerBase).filter((v) => v > 0)
-  if (vals.length < 2) return false
-  const min = Math.min(...vals)
-  return (Math.max(...vals) - min) / min > 0.3
+/** 同一 SPU 下同一规格组内各包装单位折合成本相差超过 30% 时标黄提示，不阻止保存（04 §2.4） */
+const mismatchGroups = computed(() => {
+  const byGroup = new Map<string, number[]>()
+  for (const r of skuList.value) {
+    const val = costPerBase(r)
+    if (val <= 0) continue
+    const gk = stockGroupKey(r.specs)
+    const arr = byGroup.get(gk) || []
+    arr.push(val)
+    byGroup.set(gk, arr)
+  }
+  const bad = new Set<string>()
+  for (const [gk, vals] of byGroup.entries()) {
+    if (vals.length < 2) continue
+    const min = Math.min(...vals)
+    if ((Math.max(...vals) - min) / min > 0.3) bad.add(gk)
+  }
+  return bad
 })
+
+const costMismatch = computed(() => mismatchGroups.value.size > 0)
+
+function isRowCostMismatch(r: SkuRow): boolean {
+  return mismatchGroups.value.has(stockGroupKey(r.specs))
+}
 
 function removeAttribute(i: number) {
   form.sku_attributes.splice(i, 1)
@@ -423,11 +524,19 @@ function focusValue(i: number, vi: number) {
   nextTick(() => valueInputRefs.get(`${i}:${vi}`)?.focus())
 }
 
-/** 有效属性：名称非空且至少一个非空属性值（自动过滤末尾待输入的空白值） */
-function validAttrs(): { name: string; values: string[] }[] {
+/** 有效业务属性：排除保留键"规格"，名称非空且至少一个非空属性值 */
+function extraValidAttrs(): { name: string; values: string[] }[] {
   return form.sku_attributes
-    .map((a: any) => ({ name: (a.name || '').trim(), values: (a.values || []).filter((v: string) => v.trim()) }))
-    .filter((a: { name: string; values: string[] }) => a.name && a.values.length > 0)
+    .map((a: any) => ({
+      name: (a.name || '').trim(),
+      values: Array.from(new Set((a.values || []).map((v: string) => (v || '').trim()).filter(Boolean))),
+    }))
+    .filter((a: { name: string; values: string[] }) => a.name && a.name !== UNIT_SPEC_KEY && a.values.length > 0)
+}
+
+/** 完整属性定义（销售单位维度 + 业务属性维度） */
+function validAttrs(): { name: string; values: string[] }[] {
+  return [{ name: UNIT_SPEC_KEY, values: unitValues.value }, ...extraValidAttrs()]
 }
 
 function cartesianSpecs(): Record<string, string>[] {
@@ -447,20 +556,53 @@ function specsKey(specs: Record<string, string>): string {
   return validAttrs().map((a) => `${a.name}=${specs?.[a.name] ?? ''}`).join('|')
 }
 
+function defaultBaseQtyForUnit(unit: string): number {
+  const main = (form.main_unit || '件').trim() || '件'
+  if (form.enable_split && unit === main) {
+    return Number(form.split_ratio) > 0 ? Number(form.split_ratio) : 1
+  }
+  return 1
+}
+
+function defaultAllowDecimalForUnit(unit: string): boolean {
+  const main = (form.main_unit || '件').trim() || '件'
+  if (form.enable_split && unit === main) return false
+  return isWeightUnit(unit)
+}
+
 function buildSkuList(): SkuRow[] {
   const next: SkuRow[] = []
   for (const specs of cartesianSpecs()) {
     const existing = skuList.value.find((s) => specsKey(s.specs || {}) === specsKey(specs))
-    next.push(existing ? { ...existing, specs } : { id: undefined, specs, cost_price: 0, price_method: 'percent', price_value: 0, is_enabled: true, is_miniprogram: false, base_qty: 1, allow_decimal: false, min_price_method: 'amount', min_price_value: 0, barcode: null, remark: null })
+    const unit = specs[UNIT_SPEC_KEY] || ''
+    next.push(
+      existing
+        ? { ...existing, specs }
+        : {
+            id: undefined,
+            specs,
+            cost_price: 0,
+            price_method: 'percent',
+            price_value: 0,
+            is_enabled: true,
+            is_miniprogram: false,
+            base_qty: defaultBaseQtyForUnit(unit),
+            allow_decimal: defaultAllowDecimalForUnit(unit),
+            min_price_method: 'amount',
+            min_price_value: 0,
+            barcode: null,
+            remark: null,
+          },
+    )
   }
   return next
 }
 
-// 属性变化时：① 自动重算 SKU 行（保留已填写价格与已有 id，消失的组合自动移除）；
-// ② 每个属性末尾保持一个空白值输入框、属性列表末尾保持一个空白属性行，输入后自动出现下一行，无需点击加号
+// 业务属性变化时：① 自动重算 SKU 行；② 保持末尾空白值与空白属性行
 watch(
   () => form.sku_attributes,
   () => {
+    if (isInitializing.value) return
     skuList.value = buildSkuList()
     const attrs = form.sku_attributes
     for (const a of attrs) {
@@ -472,6 +614,34 @@ watch(
     if (!last || (last.name && last.name.trim())) attrs.push({ name: '', values: [''] })
   },
   { deep: true },
+)
+
+// 销售单位 / 拆零开关 / 换算比例变化时联动 SKU 列表与默认换算/小数设置
+watch(
+  () => [form.main_unit, form.enable_split, form.split_unit, form.split_ratio] as const,
+  ([newMain, newEnable, newSplit, newRatio], [oldMain, oldEnable, oldSplit, oldRatio]) => {
+    if (isInitializing.value) return
+    form.base_unit = effectiveBaseUnit.value
+    const main = (newMain || '件').trim() || '件'
+    const sub = (newSplit || '斤').trim() || '斤'
+    const rebuilt = buildSkuList()
+    // 切换拆零开关或调整默认换算比例时，同步刷新主单位与拆零单位的默认换算与小数配置
+    for (const row of rebuilt) {
+      const unit = row.specs[UNIT_SPEC_KEY] || ''
+      if (newEnable !== oldEnable || newMain !== oldMain || newSplit !== oldSplit) {
+        row.base_qty = defaultBaseQtyForUnit(unit)
+        row.allow_decimal = defaultAllowDecimalForUnit(unit)
+      } else if (newRatio !== oldRatio && newEnable && unit === main && Number(newRatio) > 0) {
+        if (!oldRatio || Number(row.base_qty) === Number(oldRatio) || Number(row.base_qty) === 1) {
+          row.base_qty = Number(newRatio)
+        }
+      }
+      if (newEnable && unit === sub) {
+        row.base_qty = 1
+      }
+    }
+    skuList.value = rebuilt
+  },
 )
 
 // —— 图片上传与排序 ——
@@ -610,12 +780,24 @@ async function onSave() {
     message.warning('请填写商品名称')
     return
   }
-  if (!skuList.value.length) {
-    message.warning('请先添加商品属性')
+  const mainUnit = (form.main_unit || '').trim()
+  if (!mainUnit) {
+    message.warning('请填写主单位')
     return
   }
-  if (!(form.base_unit || '').trim()) {
-    message.warning('请填写基础单位')
+  if (form.enable_split) {
+    const splitUnit = (form.split_unit || '').trim()
+    if (!splitUnit) {
+      message.warning('开启拆零时请填写拆零单位')
+      return
+    }
+    if (!form.split_ratio || Number(form.split_ratio) <= 0) {
+      message.warning('开启拆零时请填写有效的换算比例（> 0）')
+      return
+    }
+  }
+  if (!skuList.value.length) {
+    message.warning('请先配置至少一个规格')
     return
   }
   // 只提示不阻止：商品已上架但没有可展示的规格
@@ -625,6 +807,21 @@ async function onSave() {
   if (form.supply_mode === 'temp_pick' && !form.supplier_id) {
     message.warning('默认货源为「临时拿货」时，必须设置默认供应商')
     return
+  }
+  // 编辑已有商品时若修改了基础单位，强提示管理员保存后去库存查询手动调整余额
+  if (isEdit.value && loadedBaseUnit.value && loadedBaseUnit.value !== effectiveBaseUnit.value) {
+    const confirmed = await new Promise<boolean>((resolve) => {
+      dialog.warning({
+        title: '基础单位变更提醒',
+        content: `基础单位将从「${loadedBaseUnit.value}」变更为「${effectiveBaseUnit.value}」。历史库存余额不会自动换算，保存后请务必前往「进货管理 → 库存查询」手动调整余额。确认继续保存吗？`,
+        positiveText: '我已知晓，继续保存',
+        negativeText: '取消',
+        onPositiveClick: () => resolve(true),
+        onNegativeClick: () => resolve(false),
+        onClose: () => resolve(false),
+      })
+    })
+    if (!confirmed) return
   }
   const basicPayload = {
     name: form.name,
@@ -640,7 +837,10 @@ async function onSave() {
     // 未选供应商时提交 0（后端语义：0=自己/自营）
     supplier_id: form.supplier_id || 0,
     is_miniprogram: !!form.is_miniprogram,
-    base_unit: (form.base_unit || '').trim(),
+    base_unit: effectiveBaseUnit.value,
+    main_unit: mainUnit,
+    enable_split: !!form.enable_split,
+    split_ratio: form.enable_split ? Number(form.split_ratio) : null,
   }
   const payload: SpuSavePayload = {
     ...basicPayload,
@@ -684,34 +884,53 @@ onMounted(async () => {
     supplierOptions.value = list.map((v) => ({ label: v.name, value: v.id }))
   }).catch(() => {})
   if (isEdit.value) {
-    const spu = await productApi.spu(editId.value)
-    Object.assign(form, JSON.parse(JSON.stringify(spu)))
-    form.is_miniprogram = !!spu.is_miniprogram
-    form.status = spu.status ?? 1
-    form.supply_mode = spu.supply_mode || 'self'
-    form.supplier_id = spu.supplier_id || null
-    form.base_unit = spu.base_unit || '斤'
-    form.sku_attributes = (spu.sku_attributes || []).map((a) => ({ name: a.name, values: [...a.values] }))
-    const skusList = await productApi.skus(editId.value)
-    skuList.value = skusList.map((s) => ({
-      id: s.id,
-      specs: s.specs || {},
-      cost_price: Number(s.cost_price) || 0,
-      price_method: s.price_method || 'percent',
-      price_value: Number(s.price_value) || 0,
-      is_enabled: s.is_enabled !== false,
-      is_miniprogram: !!s.is_miniprogram,
-      base_qty: Number(s.base_qty) || 1,
-      allow_decimal: !!s.allow_decimal,
-      min_price_method: s.min_price_method || 'amount',
-      min_price_value: Number(s.min_price_value) || 0,
-      barcode: s.barcode || null,
-      remark: s.remark || null,
-    }))
-    loadedPrices.clear()
-    for (const r of skuList.value) if (r.id) loadedPrices.set(r.id, priceKey(r))
+    isInitializing.value = true
+    try {
+      const spu = await productApi.spu(editId.value)
+      Object.assign(form, JSON.parse(JSON.stringify(spu)))
+      form.is_miniprogram = !!spu.is_miniprogram
+      form.status = spu.status ?? 1
+      form.supply_mode = spu.supply_mode || 'self'
+      form.supplier_id = spu.supplier_id || null
+      form.base_unit = spu.base_unit || '件'
+      loadedBaseUnit.value = form.base_unit
+      form.main_unit = spu.main_unit || spu.base_unit || '件'
+      form.enable_split = !!spu.enable_split
+      form.split_unit = form.enable_split ? (spu.base_unit || '斤') : '斤'
+      form.split_ratio = spu.split_ratio != null ? Number(spu.split_ratio) : null
+      // 过滤掉由顶部"销售单位与拆零"托管的"规格"维度，仅保留业务属性
+      const extraAttrs = (spu.sku_attributes || [])
+        .filter((a) => a.name !== UNIT_SPEC_KEY)
+        .map((a) => ({ name: a.name, values: [...a.values, ''] }))
+      extraAttrs.push({ name: '', values: [''] })
+      form.sku_attributes = extraAttrs
+
+      const skusList = await productApi.skus(editId.value)
+      skuList.value = skusList.map((s) => ({
+        id: s.id,
+        specs: s.specs || {},
+        cost_price: Number(s.cost_price) || 0,
+        price_method: s.price_method || 'percent',
+        price_value: Number(s.price_value) || 0,
+        is_enabled: s.is_enabled !== false,
+        is_miniprogram: !!s.is_miniprogram,
+        base_qty: Number(s.base_qty) || 1,
+        allow_decimal: !!s.allow_decimal,
+        min_price_method: s.min_price_method || 'amount',
+        min_price_value: Number(s.min_price_value) || 0,
+        barcode: s.barcode || null,
+        remark: s.remark || null,
+      }))
+      loadedPrices.clear()
+      for (const r of skuList.value) if (r.id) loadedPrices.set(r.id, priceKey(r))
+    } finally {
+      await nextTick()
+      isInitializing.value = false
+    }
   } else {
     form.code = `SPU-${Date.now()}`
+    form.base_unit = effectiveBaseUnit.value
+    skuList.value = buildSkuList()
   }
 })
 </script>
@@ -762,12 +981,23 @@ onMounted(async () => {
 .switch-text { font-size: 12px; color: var(--text-3); }
 .switch-text.active { color: var(--primary); font-weight: 500; }
 
-/* 2. 商品属性（紧凑行内框） */
+/* 2. 销售单位与拆零 + 商品属性（紧凑行内框） */
+.unit-split-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  padding: 10px 12px; margin-bottom: 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
+}
+.unit-split-field { display: inline-flex; align-items: center; gap: 8px; }
+.unit-split-label { font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.unit-split-label.required::after { content: ' *'; color: #dc2626; }
+.unit-split-hint, .ratio-text { font-size: 12px; color: var(--text-3); white-space: nowrap; }
 .attr-box {
   padding: 10px 12px; margin-bottom: 12px;
   border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
   display: flex; flex-direction: column; gap: 8px;
 }
+.attr-box-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.attr-box-title { font-size: 12px; font-weight: 600; color: var(--text-2); }
 .attr-row { display: flex; align-items: center; gap: 8px; }
 .attr-name-input { width: 128px; flex: none; }
 .attr-colon { color: var(--text-3); font-weight: 600; flex: none; }

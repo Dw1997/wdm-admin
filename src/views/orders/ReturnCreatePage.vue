@@ -84,7 +84,7 @@ async function loadDetail(id: number | null) {
     order.value = detail
     rows.value = detail.items.map(item => ({
       item,
-      available: Number((Number(item.delivered_quantity ?? item.quantity) - Number(item.returned_quantity)).toFixed(1)),
+      available: Number((Number(item.delivered_quantity ?? item.quantity) - Number(item.returned_quantity)).toFixed(2)),
       selected: false, quantity: null, disposition: 'restock',
     }))
   } catch {
@@ -224,7 +224,7 @@ async function save(body: ReturnCreateInput, withPrint: boolean) {
             <td>{{ row.item.spu_name }} / {{ row.item.sku_spec }}</td>
             <td>{{ row.item.unit }}</td><td>{{ row.item.delivered_quantity ?? row.item.quantity }}</td>
             <td>{{ row.item.returned_quantity }}</td><td>{{ row.available }}</td><td>¥{{ row.item.unit_price }}</td>
-            <td><n-input-number v-model:value="row.quantity" :min="0" :max="row.available" :precision="1" :step="0.1" :disabled="saving || !row.selected" :show-button="false" /></td>
+            <td><n-input-number v-model:value="row.quantity" :min="0" :max="row.available" :precision="2" :step="0.01" :disabled="saving || !row.selected" :show-button="false" /></td>
             <td><n-select v-model:value="row.disposition" :disabled="saving || !row.selected"
               :options="Object.entries(returnDispositionLabels).map(([value, label]) => ({ value, label }))" /></td>
           </tr>

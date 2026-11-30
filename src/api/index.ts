@@ -11,6 +11,8 @@ import type {
   PurchasePlanPreviewResult,
   PurchasePlanToReceiptsPayload,
   PurchasePlanToReceiptsResult,
+  SpuBatchMiniprogramPayload,
+  SpuBatchMiniprogramResult,
 } from '@/types'
 
 // src/api/index.ts - Public API facade (one module per backend resource).
@@ -62,6 +64,7 @@ import type {
   BatchCancelResult,
   OrderUpdatePayload,
   OrderUpdateResult,
+  OrderConfirmPurchasesResult,
   OrderItem,
   OrderApprovalItem,
   OrderApprovalQuery,
@@ -111,6 +114,8 @@ import type {
   ProductSKU,
   SpuSavePayload,
   SpuSaveResult,
+  SpuBatchMiniprogramPayload,
+  SpuBatchMiniprogramResult,
   PriceImpact,
   AuditLog,
   RoleConfig,
@@ -123,6 +128,10 @@ import type {
   VendorPayload,
   PurchaseReceipt,
   PurchaseResult,
+  VendorPickupList,
+  VendorPickupStatus,
+  BatchConfirmPickupItemPayload,
+  BatchConfirmPickupsResult,
   VendorAccount,
   VendorLedgerEntry,
   PageQuery,
@@ -205,6 +214,8 @@ export const productApi = {
   // 保存商品返回业务写操作结构 {spu, affected_customer_prices, warnings}（products.md）
   createSpu: (payload: SpuSavePayload) => post<SpuSaveResult>('/spus', payload),
   updateSpu: (id: number, payload: SpuSavePayload) => put<SpuSaveResult>(`/spus/${id}`, payload),
+  batchMiniprogram: (payload: SpuBatchMiniprogramPayload) =>
+    post<SpuBatchMiniprogramResult>('/spus/batch-miniprogram', payload),
   // 保存前预览：改成本或规则后各价格的变化和低于新最低售价的专属价（仅管理员，pricing.md §2）
   priceImpact: (
     skuId: number,
@@ -267,14 +278,18 @@ export const purchaseApi = {
     items: { spu_id?: number; sku_id?: number | null; quantity: string; unit_cost: string }[]
     remark?: string
   }) => post<{ purchase_receipt: PurchaseReceipt; vendor_balance: string }>('/purchase-returns', payload),
+  vendorPickups: (q: { status?: VendorPickupStatus; vendor_id?: number; date_from?: string; date_to?: string } = {}) =>
+    get<VendorPickupList>('/purchase-receipts/vendor-pickups', { params: q }),
+  batchConfirmPickups: (items: BatchConfirmPickupItemPayload[]) =>
+    post<BatchConfirmPickupsResult>('/purchase-receipts/batch-confirm-pickups', { items }),
 }
 
 export const stockApi = {
   list: (q: { keyword?: string; category_id?: number; negative_only?: boolean; include_temp_pick?: boolean; page?: number; page_size?: number } = {}) =>
     get<PageResult<StockRow>>('/stocks', { params: q }),
-  adjust: (spuId: number, payload: { target_quantity?: string; change?: string; reason: string }) =>
+  adjust: (spuId: number, payload: { stock_group?: string; target_quantity?: string; change?: string; reason: string }) =>
     post<StockRow>(`/stocks/${spuId}/adjust`, payload),
-  movements: (q: { spu_id?: number; sku_id?: number; type?: string; date_from?: string; date_to?: string; page?: number; page_size?: number } = {}) =>
+  movements: (q: { spu_id?: number; stock_group?: string; sku_id?: number; type?: string; date_from?: string; date_to?: string; page?: number; page_size?: number } = {}) =>
     get<PageResult<StockMovementRow>>('/stock-movements', { params: q }),
 }
 
@@ -386,6 +401,8 @@ export const orderApi = {
   approvalHistory: (id: number) => get<OrderApprovalRecord[]>(`/orders/${id}/approvals`),
   approve: (id: number, comment?: string) => post<CounterOrderResult>(`/orders/${id}/approve`, { comment }),
   reject: (id: number, reason: string) => post<CounterOrderResult>(`/orders/${id}/reject`, { reason }),
+  confirmPurchases: (id: number) =>
+    post<OrderConfirmPurchasesResult, OrderConfirmPurchasesResult>(`/orders/${id}/confirm-purchases`),
 
   // 送达前改价（orders.md）：管理员提交直接生效，销售提交进入待审批
   createOrderPriceAdjustment: (id: number, payload: OrderPriceAdjustmentPayload) =>
@@ -680,9 +697,10 @@ export const returnApi = {
   }>(`/return-orders/${id}/print-record`),
 }
 
-// 系统参数（system.md）：打印中心读店名 / 电话 / 地址
+// 系统参数（system.md）：打印中心读店名 / 电话 / 地址，销售单模板写回
 export const systemSettingApi = {
   list: () => get<SystemSettingItem[]>('/system/settings', { silent: true }),
+  update: (key: string, value: unknown) => put<SystemSettingItem>(`/system/settings/${key}`, { value }),
 }
 
 

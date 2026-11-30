@@ -1,10 +1,9 @@
 <template>
   <div class="page-container pool-page">
-    <div class="card-section">
+    <div class="card-section filter-card">
       <div class="page-header">
         <div class="title-line">
           <h2 class="page-title">待送货订单</h2>
-          <span class="result-count">共 {{ total }} 张</span>
         </div>
         <n-space :size="8">
           <n-button :loading="loading" @click="load()">刷新</n-button>
@@ -106,8 +105,13 @@
           <n-button size="small" text @click="checkedIds = []">清空勾选</n-button>
         </div>
       </div>
+    </div>
 
+    <div class="card-section table-card">
       <n-data-table
+        class="pool-table"
+        flex-height
+        remote
         v-model:checked-row-keys="checkedIds"
         :columns="columns"
         :data="list"
@@ -126,10 +130,20 @@
         </template>
       </n-data-table>
 
-      <div class="pagination-bar">
-        <span>每页 20 条</span>
-        <n-pagination v-model:page="page" :page-size="20" :item-count="total" show-quick-jumper @update:page="onPage" />
-      </div>
+    </div>
+
+    <div class="pagination-footer">
+      <span class="result-count">共 {{ total }} 张</span>
+      <n-pagination
+        :page="page"
+        :page-size="pageSize"
+        :item-count="total"
+        :page-sizes="[20, 50, 100]"
+        show-size-picker
+        show-quick-jumper
+        @update:page="onPage"
+        @update:page-size="onPageSize"
+      />
     </div>
 
     <!-- 设置配送方式弹窗（单条 / 批量共用） -->
@@ -427,6 +441,7 @@ const savedText = ref('')
 const list = ref<OrderListItem[]>([])
 const total = ref(0)
 const page = ref(1)
+const pageSize = ref(20)
 const checkedIds = ref<number[]>([])
 
 const quick = ref<QuickKey>('all')
@@ -647,7 +662,7 @@ async function load() {
   try {
     const params: Record<string, any> = {
       page: page.value,
-      page_size: 20,
+      page_size: pageSize.value,
     }
     if (statusFilter.value !== 'all') {
       params.status = statusFilter.value
@@ -707,6 +722,12 @@ function reset() {
 
 function onPage(p: number) {
   page.value = p
+  load()
+}
+
+function onPageSize(size: number) {
+  pageSize.value = size
+  page.value = 1
   load()
 }
 
@@ -1104,6 +1125,57 @@ onMounted(async () => {
 <style scoped>
 .page-container { min-width: 0; }
 .card-section { min-width: 0; overflow: hidden; }
+
+.pool-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.filter-card .page-header {
+  margin-bottom: 12px;
+}
+
+.filter-card .filter-bar {
+  margin-bottom: 0;
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pool-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
 .title-line { display: flex; align-items: baseline; gap: 10px; }
 .result-count { font-size: 13px; color: var(--text-3); }
 .block-alert { margin-bottom: 12px; }
@@ -1116,7 +1188,8 @@ onMounted(async () => {
   flex-wrap: wrap;
   gap: 10px;
   padding: 10px 14px;
-  margin-bottom: 12px;
+  margin-top: 10px;
+  margin-bottom: 0;
   border-radius: 8px;
   background: var(--bg-subtle, rgba(79, 70, 229, 0.06));
   border: 1px solid var(--border);
@@ -1124,7 +1197,6 @@ onMounted(async () => {
 .batch-count { font-size: 13px; }
 .batch-groups { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .batch-divider { width: 1px; height: 18px; background: var(--border); }
-.pagination-bar { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; font-size: 12px; color: var(--text-3); }
 .row-actions { display: flex; align-items: center; gap: 8px; }
 .muted { color: var(--text-3); font-size: 12px; }
 .handover-tip { font-size: 12px; color: var(--text-3); margin-bottom: 12px; }

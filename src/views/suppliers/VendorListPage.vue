@@ -1,12 +1,12 @@
 <template>
-  <div class="page-container">
-    <div class="card-section">
+  <div class="page-container vendor-list-page">
+    <div class="card-section filter-card">
       <div class="page-header">
         <h2 class="page-title">供应商列表</h2>
         <n-button type="primary" @click="openForm(null)">新建供应商</n-button>
       </div>
 
-      <n-space style="margin-bottom: 16px" :size="12">
+      <div class="filter-bar">
         <n-input
           v-model:value="filters.keyword"
           clearable
@@ -35,9 +35,13 @@
         />
         <n-button type="primary" @click="onSearch">查询</n-button>
         <n-button @click="onReset">重置</n-button>
-      </n-space>
+      </div>
+    </div>
 
+    <div class="card-section table-card">
       <n-data-table
+        class="vendor-table"
+        flex-height
         remote
         :columns="columns"
         :data="rows"
@@ -45,7 +49,20 @@
         :bordered="false"
         size="small"
         :scroll-x="1100"
-        :pagination="pagination"
+        :row-key="(r: Vendor) => r.id"
+      />
+    </div>
+
+    <div class="pagination-footer">
+      <span class="result-count">共 {{ total }} 条</span>
+      <n-pagination
+        :page="page"
+        :page-size="pageSize"
+        :item-count="total"
+        :page-sizes="[20, 50, 100]"
+        show-size-picker
+        @update:page="onPageChange"
+        @update:page-size="onPageSizeChange"
       />
     </div>
 
@@ -81,16 +98,16 @@ const filters = reactive<{ keyword: string; type: string[]; status: string[] }>(
 const typeOpts = VENDOR_TYPE_OPTIONS
 const statusOpts = VENDOR_STATUS_OPTIONS
 
-const pagination = computed(() => ({
-  page: page.value,
-  pageSize: pageSize.value,
-  itemCount: total.value,
-  showSizePicker: true,
-  pageSizes: [20, 50, 100],
-  prefix: ({ itemCount }: { itemCount?: number }) => `共 ${itemCount ?? 0} 条`,
-  onUpdatePage: (p: number) => { page.value = p; load() },
-  onUpdatePageSize: (s: number) => { pageSize.value = s; page.value = 1; load() },
-}))
+function onPageChange(p: number) {
+  page.value = p
+  load()
+}
+
+function onPageSizeChange(s: number) {
+  pageSize.value = s
+  page.value = 1
+  load()
+}
 
 function address(r: Vendor) {
   return [r.province, r.city, r.district, r.town, r.detail_address].filter(Boolean).join('') || '—'
@@ -191,3 +208,60 @@ async function onDelete(r: Vendor) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.vendor-list-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.filter-card .page-header {
+  margin-bottom: 12px;
+}
+
+.filter-card .filter-bar {
+  margin-bottom: 0;
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.vendor-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.result-count {
+  font-size: 12px;
+  color: var(--text-3);
+}
+</style>

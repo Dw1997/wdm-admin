@@ -791,6 +791,13 @@ export interface OrderUpdateResult {
   warnings: { code: string; message: string; data?: Record<string, unknown> }[]
 }
 
+/** POST /orders/{id}/confirm-purchases：一键确认订单全部未确认拿货行 */
+export interface OrderConfirmPurchasesResult {
+  confirmed_count: number
+  skipped_count: number
+  order: OrderListItem
+}
+
 // ---------- Finance ----------
 export interface StatementItem {
   order_id: string
@@ -1252,9 +1259,9 @@ export interface ProductSKU {
   is_enabled?: boolean
   /** 该规格是否上架小程序；与 SPU 开关同时为真才展示 */
   is_miniprogram?: boolean
-  /** 1 个该规格等于多少个基础单位（最多 1 位小数）；后端返回字符串 */
+  /** 1 个该规格等于多少个基础单位（最多 2 位小数）；后端返回字符串 */
   base_qty?: string | number
-  /** 数量是否允许 1 位小数（散称的斤为 true，件/箱/袋为 false） */
+  /** 数量是否允许 2 位小数（散称的斤为 true，件/箱/袋为 false） */
   allow_decimal?: boolean
   /** 最低售价规则（仅管理员可见） */
   min_price_method?: PriceMethod | null
@@ -1296,6 +1303,12 @@ export interface ProductSPU {
   is_miniprogram?: boolean
   /** 基础计量单位，库存按它计数 */
   base_unit?: string
+  /** 主包装单位，默认件 */
+  main_unit?: string
+  /** 是否开启拆零（更小单位） */
+  enable_split?: boolean
+  /** 默认拆零换算比例：1 主单位 = N 基础单位 */
+  split_ratio?: string | number | null
   /** 已启用的规格数、已启用且已上架的规格数 */
   sku_count?: number
   miniprogram_sku_count?: number
@@ -1314,7 +1327,7 @@ export interface SkuUpsertPayload {
   is_enabled?: boolean
   /** 该规格是否上架小程序（默认 false）；与 SPU 开关同时为真才展示；不传 = 不改 */
   is_miniprogram?: boolean
-  /** 1 个该规格等于多少个基础单位，> 0，最多 1 位小数 */
+  /** 1 个该规格等于多少个基础单位，> 0，最多 2 位小数 */
   base_qty: number
   allow_decimal: boolean
   min_price_method: PriceMethod
@@ -1358,6 +1371,32 @@ export interface SpuSaveResult {
   spu: ProductSPU
   affected_customer_prices: AffectedCustomerPrice[]
   warnings: ApiWarning[]
+}
+
+export interface SpuBatchMiniprogramPayload {
+  spu_ids: number[]
+  is_miniprogram: boolean
+  sync_skus?: boolean
+}
+
+export interface SpuBatchMiniprogramResult {
+  updated_spu_count: number
+  updated_sku_count: number
+  warnings?: { code: string; message: string; data?: Record<string, any> }[]
+}
+
+/** POST /spus/batch-miniprogram：批量勾选上下架小程序 */
+export interface SpuBatchMiniprogramPayload {
+  spu_ids: number[]
+  is_miniprogram: boolean
+  sync_skus?: boolean
+}
+
+/** POST /spus/batch-miniprogram 的响应 */
+export interface SpuBatchMiniprogramResult {
+  updated_spu_count: number
+  updated_sku_count: number
+  warnings?: ApiWarning[]
 }
 
 /** POST /skus/{id}/price-impact：改成本或规则前预览 */
@@ -1435,6 +1474,67 @@ export interface PurchaseResult {
   warnings: ApiWarning[]
 }
 
+// ---------- 供应商对单拿货 (vendor pickups) ----------
+export type VendorPickupStatus = 'unconfirmed' | 'confirmed' | 'all'
+
+export interface VendorPickupItem {
+  order_item_id: number
+  order_id: number
+  order_no: string
+  order_status: string
+  order_created_at: string
+  customer_id: number
+  customer_name: string
+  spu_id: number
+  spu_name: string
+  sku_id: number
+  sku_name: string
+  base_unit: string
+  quantity: string
+  unit_cost: string
+  amount: string
+  confirmed: boolean
+  purchase_receipt_id: number | null
+  purchase_receipt_version: number | null
+  purchase_receipt_item_id: number | null
+}
+
+export interface VendorPickupGroup {
+  date: string
+  vendor_id: number
+  vendor_name: string
+  total_count: number
+  unconfirmed_count: number
+  confirmed_count: number
+  total_amount: string
+  unconfirmed_amount: string
+  confirmed_amount: string
+  items: VendorPickupItem[]
+}
+
+export interface VendorPickupList {
+  total_groups: number
+  total_items: number
+  unconfirmed_items: number
+  confirmed_items: number
+  total_amount: string
+  unconfirmed_amount: string
+  groups: VendorPickupGroup[]
+}
+
+export interface BatchConfirmPickupItemPayload {
+  order_item_id: number
+  unit_cost?: string
+}
+
+export interface BatchConfirmPickupsResult {
+  confirmed_count: number
+  skipped_count: number
+  total_amount: string
+  receipt_ids: number[]
+  vendor_balances: Record<string, string>
+}
+
 export interface VendorAccount {
   vendor_id: number
   vendor_name: string
@@ -1477,6 +1577,7 @@ export interface StockRow {
   spu_id: number
   spu_name: string
   spu_code: string
+  stock_group?: string
   supply_mode: 'self' | 'temp_pick'
   base_unit: string
   on_hand: string
@@ -1492,6 +1593,7 @@ export interface StockMovementRow {
   occurred_at: string
   spu_id: number
   spu_name: string
+  stock_group?: string
   base_unit: string
   sku_id: number | null
   sku_name: string | null
@@ -1842,6 +1944,8 @@ export interface RecordOrderPayload {
   mark_delivered?: boolean
   delivered_at?: string
   payment?: { method: 'wechat' | 'alipay' | 'cash' | 'other'; amount: string; rounding_amount?: string }
+  /** 保存时一并确认全部未确认拿货行 */
+  confirm_purchases?: boolean
 }
 
 // ---------- 线路配送：出车（delivery.md §5） ----------
@@ -2677,6 +2781,7 @@ export interface PurchasePlanItem {
   item_key: string
   spu_id: number
   spu_name: string
+  stock_group?: string
   sku_id: number | null
   sku_name: string
   supply_mode: 'temp_pick' | 'self' | string

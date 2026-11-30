@@ -28,8 +28,15 @@
           />
           <n-button type="primary" size="small" @click="search">查询</n-button>
         </div>
+        <div v-if="checkedRowKeys.length" class="batch-bar">
+          <span class="batch-count">已勾选 <strong>{{ checkedRowKeys.length }}</strong> 个商品</span>
+          <n-button size="small" type="primary" secondary :loading="batchLoading" @click="onBatchMiniprogram(true)">批量上架小程序</n-button>
+          <n-button size="small" secondary :loading="batchLoading" @click="onBatchMiniprogram(false)">批量下架小程序</n-button>
+          <n-button size="small" text :disabled="batchLoading" @click="checkedRowKeys = []">取消勾选</n-button>
+        </div>
       </div>
       <n-data-table
+        v-model:checked-row-keys="checkedRowKeys"
         :columns="columns"
         :data="list"
         :loading="loading"
@@ -92,6 +99,8 @@ function linkCell(text: string, r: ProductSPU) {
 
 // 行点击展开/收起 SKU 明细；受控 expandedKeys 供行点击与展开箭头共用
 const expandedKeys = ref<number[]>([])
+const checkedRowKeys = ref<number[]>([])
+const batchLoading = ref(false)
 
 function toggleExpand(id: number) {
   expandedKeys.value = expandedKeys.value.includes(id)
@@ -103,8 +112,9 @@ function rowProps(r: ProductSPU) {
   return {
     style: 'cursor: pointer;',
     onClick: (e: MouseEvent) => {
-      // 点击展开箭头时交给 n-data-table 自身处理，避免冒泡导致双重切换
-      if ((e.target as HTMLElement).closest?.('.n-data-table-expand-trigger')) return
+      // 点击展开箭头或勾选框列时交给 n-data-table 自身处理，避免误触展开/收起
+      const target = e.target as HTMLElement
+      if (target.closest?.('.n-data-table-expand-trigger, .n-data-table-td--selection, .n-checkbox')) return
       toggleExpand(r.id)
     },
   }
@@ -123,6 +133,7 @@ function shelfCell(r: ProductSPU) {
 }
 
 const columns = computed<DataTableColumns<ProductSPU>>(() => [
+  { type: 'selection', width: 40 },
   { type: 'expand', title: '', width: 48, renderExpand: (row) => renderSkuPanel(row) },
   { title: '编码', key: 'code', width: 170, ellipsis: { tooltip: true }, render: (r) => linkCell(r.code, r) },
   { title: '商品名称', key: 'name', ellipsis: { tooltip: true }, render: (r) => linkCell(r.name, r) },
@@ -201,6 +212,7 @@ async function reload() {
     const skuLists = await Promise.all(spuPage.items.map((s) => productApi.skus(s.id)))
     skuBySpu.value = groupSkuBySpu(skuLists.flat())
     expandedKeys.value = []
+    checkedRowKeys.value = []
   } finally {
     loading.value = false
   }
@@ -239,6 +251,25 @@ function groupSkuBySpu(skus: ProductSKU[]): Record<number, ProductSKU[]> {
   return map
 }
 
+async function onBatchMiniprogram(isMiniprogram: boolean) {
+  if (!checkedRowKeys.value.length) return
+  batchLoading.value = true
+  try {
+    const res = await productApi.batchMiniprogram({
+      spu_ids: checkedRowKeys.value,
+      is_miniprogram: isMiniprogram,
+      sync_skus: true,
+    })
+    const action = isMiniprogram ? '上架' : '下架'
+    message.success(`已${action} ${res.updated_spu_count} 个商品（同步${action} ${res.updated_sku_count} 个规格）`)
+    for (const w of res.warnings || []) message.warning(w.message)
+    checkedRowKeys.value = []
+    await reload()
+  } finally {
+    batchLoading.value = false
+  }
+}
+
 async function onDelete(r: ProductSPU) {
   await productApi.removeSpu(r.id)
   message.success('已删除')
@@ -254,6 +285,19 @@ onMounted(reload)
   top: 0;
   z-index: 2;
   background: var(--bg-card);
+}
+.batch-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-top: 8px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 13px;
+}
+.batch-count {
+  color: var(--text-2);
 }
 /* SKU 子表表头底色 */
 :deep(.sku-table .n-data-table-thead th) { background: var(--bg-subtle); }

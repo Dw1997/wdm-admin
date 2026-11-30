@@ -58,5 +58,28 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
-  return { tabs, activeKey, open, close }
+  function closeOthers(key: string) {
+    tabs.value = tabs.value.filter((t) => !t.closable || t.key === key)
+    if (!tabs.value.some((t) => t.key === activeKey.value)) {
+      activeKey.value = tabs.value.some((t) => t.key === key) ? key : '/dashboard'
+    }
+  }
+
+  function closeRight(key: string) {
+    const idx = tabs.value.findIndex((t) => t.key === key)
+    if (idx < 0) return
+    tabs.value = tabs.value.filter((t, i) => i <= idx || !t.closable)
+    if (!tabs.value.some((t) => t.key === activeKey.value)) {
+      activeKey.value = key
+    }
+  }
+
+  function closeAll() {
+    tabs.value = tabs.value.filter((t) => !t.closable)
+    if (!tabs.value.some((t) => t.key === activeKey.value)) {
+      activeKey.value = tabs.value[0]?.key || '/dashboard'
+    }
+  }
+
+  return { tabs, activeKey, open, close, closeOthers, closeRight, closeAll }
 })

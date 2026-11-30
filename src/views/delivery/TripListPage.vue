@@ -1,10 +1,9 @@
 <template>
   <div class="page-container trip-list-page">
-    <div class="card-section">
+    <div class="card-section filter-card">
       <div class="page-header">
         <div class="title-line">
           <h2 class="page-title">安排出车</h2>
-          <span class="result-count">共 {{ total }} 趟</span>
         </div>
         <n-button type="primary" @click="router.push('/delivery/trips/new')">安排出车</n-button>
       </div>
@@ -31,8 +30,13 @@
         <n-button type="primary" :loading="loading" @click="search">查询</n-button>
         <n-button @click="reset">重置</n-button>
       </div>
+    </div>
 
+    <div class="card-section table-card">
       <n-data-table
+        class="trip-table"
+        flex-height
+        remote
         :columns="columns"
         :data="list"
         :loading="loading"
@@ -51,10 +55,20 @@
         </template>
       </n-data-table>
 
-      <div class="pagination-bar">
-        <span>每页 20 条</span>
-        <n-pagination v-model:page="page" :page-size="20" :item-count="total" show-quick-jumper @update:page="onPage" />
-      </div>
+    </div>
+
+    <div class="pagination-footer">
+      <span class="result-count">共 {{ total }} 趟</span>
+      <n-pagination
+        :page="page"
+        :page-size="pageSize"
+        :item-count="total"
+        :page-sizes="[20, 50, 100]"
+        show-size-picker
+        show-quick-jumper
+        @update:page="onPage"
+        @update:page-size="onPageSize"
+      />
     </div>
   </div>
 </template>
@@ -90,6 +104,7 @@ const defaultRange = (): [number, number] => [
 const list = ref<RouteTrip[]>([])
 const total = ref(0)
 const page = ref(1)
+const pageSize = ref(20)
 const loading = ref(false)
 const loadError = ref('')
 const dateRange = ref<[number, number] | null>(defaultRange())
@@ -214,7 +229,7 @@ async function load() {
   try {
     const result = await routeTripApi.list({
       page: page.value,
-      page_size: 20,
+      page_size: pageSize.value,
       status: statuses.value.length ? statuses.value.join(',') : undefined,
       date_from: from ? dayjs(from).format('YYYY-MM-DD') : undefined,
       date_to: to ? dayjs(to).format('YYYY-MM-DD') : undefined,
@@ -260,6 +275,12 @@ function onPage(value: number) {
   load()
 }
 
+function onPageSize(size: number) {
+  pageSize.value = size
+  page.value = 1
+  load()
+}
+
 function clearSaved() {
   router.replace({ path: '/delivery/trips' })
   load()
@@ -298,6 +319,56 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.trip-list-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.filter-card .page-header {
+  margin-bottom: 12px;
+}
+
+.filter-card .filter-bar {
+  margin-bottom: 0;
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.trip-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
 .title-line { display: flex; align-items: baseline; gap: 10px; }
 .result-count { color: var(--text-3); font-size: 12px; }
 .saved-alert { margin-bottom: 12px; }
@@ -307,6 +378,5 @@ onMounted(async () => {
 .progress-cell { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text-2); }
 .orders-cell b { display: block; font-size: 12.5px; }
 .orders-cell small { display: block; margin-top: 2px; font-size: 11px; color: var(--text-3); }
-.pagination-bar { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--text-3); font-size: 12px; }
 .trip-list-page :deep(tr.row-highlight) td { background: var(--primary-soft) !important; }
 </style>

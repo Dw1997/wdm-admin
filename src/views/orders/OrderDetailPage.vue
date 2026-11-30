@@ -12,6 +12,7 @@
         </template>
       </div>
       <div v-if="order" class="topbar-actions">
+        <n-button v-if="!editing" @click="copyOrderImage">复制订单图片</n-button>
         <n-button v-if="order.status === 'pending_approval'" type="warning" @click="approvalVisible = true">审批</n-button>
         <n-tooltip v-if="canDeliver" :disabled="!hasPendingAdjustment">
           <template #trigger>
@@ -54,43 +55,132 @@
         />
 
         <div v-else class="detail-sections">
-          <!-- 订单信息 -->
-          <n-card title="订单信息" size="small">
-            <n-descriptions :column="4" bordered size="small">
-              <n-descriptions-item label="客户">
-                {{ order.customer_name }} {{ order.customer_phone || '' }}
-                <n-tag v-if="order.is_walk_in" size="tiny" :bordered="false">散客</n-tag>
-              </n-descriptions-item>
-              <n-descriptions-item label="归属销售">{{ order.sales_name || '店家' }}</n-descriptions-item>
-              <n-descriptions-item label="订单来源">{{ labelOf(sourceOptions, order.source) }}</n-descriptions-item>
-              <n-descriptions-item label="送货方式">{{ labelOf(deliveryOptions, order.delivery_mode) }}</n-descriptions-item>
+          <!-- 首行：订单信息 + 订单图片（3:2） -->
+          <div class="info-split">
+            <n-card title="订单信息" size="small">
+              <div class="order-info-v2">
+                <div class="customer-hero">
+                  <div class="customer-main">
+                    <span class="customer-name">{{ order.customer_name }}</span>
+                    <n-tag v-if="order.is_walk_in" size="tiny" :bordered="false">散客</n-tag>
+                    <span v-if="order.customer_phone" class="customer-phone">{{ order.customer_phone }}</span>
+                    <span v-if="order.delivery_region_name" class="customer-region">· {{ order.delivery_region_name }}</span>
+                  </div>
+                  <div class="customer-meta">
+                    <span class="meta-pill">归属销售 <strong>{{ order.sales_name || '店家' }}</strong></span>
+                    <span class="meta-dot">|</span>
+                    <span class="meta-pill">来源 <strong>{{ labelOf(sourceOptions, order.source) }}</strong></span>
+                  </div>
+                </div>
 
-              <n-descriptions-item v-if="order.delivery_mode === 'route'" label="出车趟次">
-                {{ order.route_trip_id ? `${order.route_trip_name || `#${order.route_trip_id}`}${order.route_trip_date ? `（${order.route_trip_date}）` : ''}` : '待排车' }}
-              </n-descriptions-item>
-              <n-descriptions-item v-if="order.delivery_mode === 'freight'" label="物流线路 / 批次">
-                {{ order.freight_line_name || '待安排' }}
-                <template v-if="order.freight_ship_date"> · {{ order.freight_ship_date }}</template>
-                <template v-if="order.freight_depart_time"> {{ order.freight_depart_time }}</template>
-              </n-descriptions-item>
-              <n-descriptions-item v-if="order.delivery_mode === 'freight'" label="运费承担 / 运费">
-                {{ freightModeLabel(order.freight_mode) }} · ¥{{ money(order.freight_cost) }}
-              </n-descriptions-item>
-              <n-descriptions-item label="送达时间">{{ order.delivered_at ? formatDate(order.delivered_at) : '未送达' }}</n-descriptions-item>
-              <n-descriptions-item label="到期日">{{ order.due_date || '—' }}</n-descriptions-item>
-              <n-descriptions-item label="创建人">{{ order.created_by_name || '—' }}</n-descriptions-item>
-              <n-descriptions-item label="备注" :span="2">{{ order.remark || '—' }}</n-descriptions-item>
-              <n-descriptions-item v-if="order.dispatch_note" label="调度备注" :span="4">{{ order.dispatch_note }}</n-descriptions-item>
-              <n-descriptions-item v-if="order.reject_reason" label="驳回原因" :span="4">
-                <span class="danger">{{ order.reject_reason }}</span>
-              </n-descriptions-item>
-            </n-descriptions>
-          </n-card>
+                <div class="info-groups">
+                  <div class="info-group">
+                    <div class="group-title">配送履约</div>
+                    <div class="kv-row">
+                      <span class="kv-label">送货方式</span>
+                      <span class="kv-val">
+                        <n-tag size="small" :bordered="false">{{ labelOf(deliveryOptions, order.delivery_mode) }}</n-tag>
+                      </span>
+                    </div>
+                    <div v-if="order.delivery_mode === 'route'" class="kv-row">
+                      <span class="kv-label">出车趟次</span>
+                      <span class="kv-val" :class="{ 'is-warn': !order.route_trip_id }">
+                        {{ order.route_trip_id ? `${order.route_trip_name || `#${order.route_trip_id}`}${order.route_trip_date ? `（${order.route_trip_date}）` : ''}` : '待排车' }}
+                      </span>
+                    </div>
+                    <div v-if="order.delivery_mode === 'freight'" class="kv-row">
+                      <span class="kv-label">物流线路</span>
+                      <span class="kv-val">
+                        {{ order.freight_line_name || '待安排' }}
+                        <template v-if="order.freight_ship_date"> · {{ order.freight_ship_date }}</template>
+                        <template v-if="order.freight_depart_time"> {{ order.freight_depart_time }}</template>
+                      </span>
+                    </div>
+                    <div v-if="order.delivery_mode === 'freight'" class="kv-row">
+                      <span class="kv-label">运费承担</span>
+                      <span class="kv-val">{{ freightModeLabel(order.freight_mode) }} · ¥{{ money(order.freight_cost) }}</span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-label">送达时间</span>
+                      <span class="kv-val" :class="{ 'is-muted': !order.delivered_at }">
+                        {{ order.delivered_at ? formatDate(order.delivered_at) : '未送达' }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div class="info-group">
+                    <div class="group-title">账期与单据</div>
+                    <div class="kv-row">
+                      <span class="kv-label">到期日</span>
+                      <span class="kv-val" :class="{ 'is-muted': !order.due_date, 'is-danger': isOverdue }">
+                        {{ order.due_date || '—' }}
+                        <span v-if="isOverdue" class="overdue-chip">已逾期</span>
+                      </span>
+                    </div>
+                    <div class="kv-row">
+                      <span class="kv-label">创建人</span>
+                      <span class="kv-val">{{ order.created_by_name || '—' }}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="info-notes">
+                  <div v-if="order.reject_reason" class="notice-bar danger">
+                    <strong>驳回原因：</strong>
+                    <span>{{ order.reject_reason }}</span>
+                  </div>
+                  <div v-if="order.dispatch_note" class="notice-bar warn">
+                    <strong>调度备注：</strong>
+                    <span>{{ order.dispatch_note }}</span>
+                  </div>
+                  <div v-if="order.remark" class="remark-line has-content">
+                    <span class="remark-key">订单备注：</span>
+                    <span>{{ order.remark }}</span>
+                  </div>
+                  <div v-else class="remark-line is-empty">
+                    <span class="remark-key">订单备注：</span>
+                    <span>无备注</span>
+                  </div>
+                </div>
+              </div>
+            </n-card>
+
+            <!-- 订单图片（微信发给客户留痕） -->
+            <div class="info-aside">
+              <n-card title="订单图片" size="small" class="info-aside-card">
+                <template #header-extra>
+                  <n-space :size="6" align="center">
+                    <n-button size="small" type="primary" secondary @click="copyOrderImage">复制图片</n-button>
+                    <n-button size="small" @click="downloadOrderImage">下载</n-button>
+                    <n-button size="small" quaternary @click="templateModalVisible = true">模板</n-button>
+                  </n-space>
+                </template>
+                <n-image
+                  v-if="receiptImage"
+                  :src="receiptImage"
+                  alt="销售订单图片"
+                  class="receipt-n-image"
+                  object-fit="contain"
+                  title="点击放大查看"
+                />
+              </n-card>
+            </div>
+          </div>
 
           <!-- 商品明细 -->
           <n-card title="商品明细" size="small">
             <template #header-extra>
-              <n-button v-if="canEditOrder" text type="primary" size="small" @click="enterEdit">修改商品 / 改价</n-button>
+              <n-space :size="8" align="center">
+                <n-button
+                  v-if="order && !['cancelled', 'rejected'].includes(order.status) && unconfirmedPurchaseCount > 0"
+                  size="small"
+                  type="primary"
+                  secondary
+                  :loading="batchPurchaseSaving"
+                  @click="confirmAllPurchases"
+                >一键确认拿货 ({{ unconfirmedPurchaseCount }})</n-button>
+                <n-button v-if="canEditOrder" text type="primary" size="small" @click="enterEdit">修改商品 / 改价</n-button>
+              </n-space>
             </template>
             <n-data-table :columns="itemColumns" :data="order.items" :bordered="false" size="small" :row-key="(r) => r.id" />
           </n-card>
@@ -319,6 +409,10 @@
         <n-button type="error" :loading="adjustSubmitting" @click="confirmAdjustReject">确认驳回</n-button>
       </template>
     </n-modal>
+    <!-- 销售单模板编辑弹窗 -->
+    <n-modal v-model:show="templateModalVisible" preset="card" title="编辑销售单模板" style="width: 1160px; max-width: 96vw">
+      <SalesNoteTemplateEditor :preview-order="order" @saved="onTemplateSaved" />
+    </n-modal>
   </div>
 </template>
 
@@ -330,9 +424,12 @@ import dayjs from 'dayjs'
 import { fetchAllPages, financeApi, orderApi, purchaseApi, vendorApi } from '@/api'
 import type { OrderApprovalRecord, OrderListItem, OrderPaymentRecord, OrderReturnSettlementRecord } from '@/types'
 import { formatDate } from '@/utils/format'
+import { copyCanvasImage, downloadCanvasImage, drawOrderReceiptCanvasAsync } from '@/utils/orderReceiptImage'
+import { createDefaultSalesNoteTemplate, loadSalesNoteTemplate, type SalesNoteTemplate } from '@/utils/salesNoteTemplate'
 import { useAuthStore } from '@/stores/auth'
 import OrderDeliverModal from '@/components/OrderDeliverModal.vue'
 import OrderApprovalModal from '@/components/OrderApprovalModal.vue'
+import SalesNoteTemplateEditor from '@/components/SalesNoteTemplateEditor.vue'
 import OrderEditForm from './OrderEditForm.vue'
 
 const route = useRoute()
@@ -346,6 +443,11 @@ const approvalHistory = ref<OrderApprovalRecord[]>([])
 const editing = ref(false)
 const deliverVisible = ref(false)
 const approvalVisible = ref(false)
+const batchPurchaseSaving = ref(false)
+const receiptImage = ref('')
+const salesTemplate = ref<SalesNoteTemplate>(createDefaultSalesNoteTemplate())
+const templateModalVisible = ref(false)
+let receiptCanvas: HTMLCanvasElement | null = null
 
 const purchaseVisible = ref(false)
 const purchaseSaving = ref(false)
@@ -472,6 +574,18 @@ const salesAmount = computed(() => {
   const base = order.value.delivered_amount != null ? Number(order.value.delivered_amount) : Number(order.value.total_amount)
   return Math.max(0, base - Number(order.value.returned_amount || 0))
 })
+const unconfirmedPurchaseCount = computed(() => {
+  const current = order.value
+  if (!current) return 0
+  return current.items.filter((item) => !item.purchase_receipt_id && Number(item.supplier_id || 0) > 0).length
+})
+const isOverdue = computed(() => {
+  const current = order.value
+  if (!current?.due_date) return false
+  if (['cancelled', 'rejected'].includes(current.status)) return false
+  if (Number(current.unpaid_amount || 0) <= 0) return false
+  return current.due_date < dayjs().format('YYYY-MM-DD')
+})
 
 const itemColumns = computed<DataTableColumns<OrderListItem['items'][number]>>(() => {
   const cols: DataTableColumns<OrderListItem['items'][number]> = [
@@ -529,9 +643,15 @@ const itemColumns = computed<DataTableColumns<OrderListItem['items'][number]>>((
       title: '拿货',
       key: 'purchase',
       width: 95,
-      render: r => r.purchase_receipt_id || !['cancelled', 'rejected'].includes(order.value?.status || '')
-        ? h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openPurchase(r) }, { default: () => r.purchase_receipt_id ? '更正拿货' : '确认拿货' })
-        : '—',
+      render: r => {
+        if (r.purchase_receipt_id) {
+          return h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openPurchase(r) }, { default: () => '更正拿货' })
+        }
+        if (!['cancelled', 'rejected'].includes(order.value?.status || '') && Number(r.supplier_id || 0) > 0) {
+          return h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openPurchase(r) }, { default: () => '确认拿货' })
+        }
+        return '—'
+      },
     },
   )
   return cols
@@ -651,6 +771,73 @@ async function onSaved() {
 async function afterAction() {
   await load()
 }
+
+async function confirmAllPurchases() {
+  if (!order.value || batchPurchaseSaving.value) return
+  batchPurchaseSaving.value = true
+  try {
+    const result = await orderApi.confirmPurchases(order.value.id)
+    const skipped = Number(result.skipped_count || 0)
+    message.success(skipped > 0
+      ? `已确认 ${result.confirmed_count} 行拿货、跳过 ${skipped} 行（自己进货或已确认）`
+      : `已确认 ${result.confirmed_count} 行拿货`)
+    await load()
+  } finally {
+    batchPurchaseSaving.value = false
+  }
+}
+
+async function loadShop() {
+  salesTemplate.value = await loadSalesNoteTemplate(true)
+  renderReceipt()
+}
+
+function onTemplateSaved(tpl: SalesNoteTemplate) {
+  salesTemplate.value = tpl
+  templateModalVisible.value = false
+  renderReceipt()
+}
+
+let receiptRenderSeq = 0
+
+async function renderReceipt() {
+  const current = order.value
+  if (!current) {
+    receiptCanvas = null
+    receiptImage.value = ''
+    return
+  }
+  const seq = ++receiptRenderSeq
+  const canvas = await drawOrderReceiptCanvasAsync(current, salesTemplate.value)
+  if (seq !== receiptRenderSeq) return
+  receiptCanvas = canvas
+  receiptImage.value = canvas.toDataURL('image/png')
+}
+
+async function ensureReceiptCanvas(): Promise<HTMLCanvasElement | null> {
+  if (!receiptCanvas && order.value) await renderReceipt()
+  return receiptCanvas
+}
+
+async function copyOrderImage() {
+  const canvas = await ensureReceiptCanvas()
+  if (!canvas) return
+  const copied = await copyCanvasImage(canvas)
+  if (copied) {
+    message.success('订单图片已复制，可直接粘贴到微信发送')
+  } else {
+    message.warning('当前环境不能直接复制图片，请点击下方「下载图片」保存后发送')
+  }
+}
+
+async function downloadOrderImage() {
+  const canvas = await ensureReceiptCanvas()
+  if (!canvas || !order.value) return
+  downloadCanvasImage(canvas, `销售订单-${order.value.order_no}.png`)
+  message.success('订单图片已保存')
+}
+
+watch(order, renderReceipt, { immediate: true })
 
 function openPriceAdjust() {
   if (!order.value) return
@@ -849,6 +1036,7 @@ watch(() => route.params.id, () => {
 
 onMounted(() => {
   void load(true)
+  void loadShop()
   void fetchAllPages(p => vendorApi.list({ page: p, page_size: 20 })).then(v => { suppliers.value = v }).catch(() => {})
 })
 </script>
@@ -971,6 +1159,227 @@ onMounted(() => {
   gap: 6px;
   font-size: 13px;
 }
+.info-split {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.order-info-v2 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.customer-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border: 1px solid #e8eef5;
+  border-radius: 8px;
+}
+.customer-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.customer-name {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.25;
+}
+.customer-phone {
+  font-size: 13px;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  padding: 1px 8px;
+  border-radius: 4px;
+}
+.customer-region {
+  font-size: 12px;
+  color: #64748b;
+}
+.customer-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #64748b;
+}
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.meta-pill strong {
+  color: #1e293b;
+  font-weight: 600;
+}
+.meta-dot {
+  color: #cbd5e1;
+}
+.info-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+  padding: 0 2px;
+}
+.info-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.group-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.6px;
+  padding-bottom: 5px;
+  border-bottom: 1px dashed #e2e8f0;
+  margin-bottom: 2px;
+}
+.kv-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.kv-label {
+  color: #64748b;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.kv-val {
+  color: #1e293b;
+  font-weight: 500;
+  word-break: break-word;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kv-val.is-muted {
+  color: #94a3b8;
+  font-weight: 400;
+}
+.kv-val.is-warn {
+  color: #b45309;
+  font-weight: 600;
+}
+.kv-val.is-danger {
+  color: #dc2626;
+  font-weight: 600;
+}
+.overdue-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: #dc2626;
+  background: #fef2f2;
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.info-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+.remark-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  color: #475569;
+}
+.remark-line.has-content {
+  background: #f8fafc;
+  border-left: 3px solid #94a3b8;
+  color: #1e293b;
+}
+.remark-line.is-empty {
+  background: transparent;
+  padding: 0 2px;
+  color: #94a3b8;
+  font-size: 12px;
+}
+.remark-key {
+  color: #64748b;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.notice-bar {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.notice-bar.warn {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+}
+.notice-bar.danger {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+.notice-bar strong {
+  flex-shrink: 0;
+}
+.info-aside {
+  position: relative;
+  min-height: 220px;
+}
+.info-aside-card {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.info-aside-card :deep(.n-card__content) {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 8px 12px 10px;
+}
+.receipt-n-image {
+  position: absolute;
+  inset: 8px 12px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.receipt-n-image :deep(img) {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
 .pay-summary,
 .profit-grid {
   display: grid;
@@ -1060,6 +1469,36 @@ onMounted(() => {
 @media (max-width: 1100px) {
   .payment-form-grid {
     grid-template-columns: repeat(3, minmax(130px, 1fr));
+  }
+}
+@media (max-width: 1024px) {
+  .info-split {
+    grid-template-columns: 1fr;
+  }
+  .info-aside {
+    min-height: 0;
+  }
+  .info-aside-card {
+    position: static;
+  }
+  .info-aside-card :deep(.n-card__content) {
+    overflow: visible;
+  }
+  .receipt-n-image {
+    position: static;
+    inset: auto;
+    height: auto;
+    max-height: 360px;
+  }
+  .receipt-n-image :deep(img) {
+    height: auto;
+    max-height: 360px;
+  }
+}
+@media (max-width: 680px) {
+  .info-groups {
+    grid-template-columns: 1fr;
+    gap: 12px;
   }
 }
 @media (max-width: 640px) {

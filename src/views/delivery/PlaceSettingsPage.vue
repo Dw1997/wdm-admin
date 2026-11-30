@@ -1,6 +1,6 @@
 <template>
   <div class="page-container route-settings-page">
-    <div class="card-section">
+    <div class="card-section filter-card">
       <div class="page-header">
         <div>
           <h2 class="page-title">路线设置</h2>
@@ -20,12 +20,15 @@
       <div class="filter-bar">
         <n-input v-model:value="keyword" clearable placeholder="搜索路线名称 / 途径地点 / 备注" style="width: 260px" />
         <n-select v-model:value="statusFilter" clearable placeholder="状态" style="width: 120px" :options="statusOptions" />
-        <span class="muted">共 {{ filteredTemplates.length }} 条路线</span>
       </div>
+    </div>
 
+    <div class="card-section table-card">
       <n-data-table
+        class="route-table"
+        flex-height
         :columns="columns"
-        :data="filteredTemplates"
+        :data="pagedTemplates"
         :loading="loading"
         :bordered="false"
         size="small"
@@ -36,6 +39,18 @@
           <n-empty description="还没有自送路线，先新建一条" class="empty" />
         </template>
       </n-data-table>
+    </div>
+
+    <div class="pagination-footer">
+      <span class="result-count">共 {{ filteredTemplates.length }} 条路线</span>
+      <n-pagination
+        v-model:page="page"
+        v-model:page-size="pageSize"
+        :item-count="filteredTemplates.length"
+        :page-sizes="[20, 50, 100]"
+        show-size-picker
+        @update:page-size="onPageSizeChange"
+      />
     </div>
 
     <n-modal
@@ -127,7 +142,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue'
+import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, regionApi, routeTripApi } from '@/api'
 import type { RegionNode, RouteScheduleType, RouteStopOrigin, RouteTemplate, RouteTemplateSavePayload } from '@/types'
@@ -159,6 +174,8 @@ const regions = ref<RegionNode[]>([])
 const ownerOptions = ref<SelectOption[]>([])
 const keyword = ref('')
 const statusFilter = ref<'active' | 'inactive' | null>(null)
+const page = ref(1)
+const pageSize = ref(20)
 const formVisible = ref(false)
 const newStopId = ref<number | null>(null)
 
@@ -238,6 +255,27 @@ const filteredTemplates = computed(() => {
     return true
   })
 })
+
+const pagedTemplates = computed(() =>
+  filteredTemplates.value.slice((page.value - 1) * pageSize.value, page.value * pageSize.value),
+)
+
+function onPageSizeChange(size: number) {
+  pageSize.value = size
+  page.value = 1
+}
+
+watch([keyword, statusFilter], () => {
+  page.value = 1
+})
+
+watch(
+  () => filteredTemplates.value.length,
+  (len) => {
+    const maxPage = Math.max(1, Math.ceil(len / pageSize.value))
+    if (page.value > maxPage) page.value = maxPage
+  },
+)
 
 function scheduleText(row: RouteTemplate): string {
   if (row.schedule_type === 'weekly' && row.schedule_weekdays?.length) {
@@ -450,8 +488,59 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-container { min-width: 0; }
+.route-settings-page {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
 .card-section { min-width: 0; overflow: hidden; }
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.filter-card .page-header { margin-bottom: 12px; }
+
+.filter-card .filter-bar { margin-bottom: 0; }
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.route-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.result-count {
+  font-size: 12px;
+  color: var(--text-3);
+}
 .page-note { margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
 .block-alert { margin-bottom: 12px; }
 .filter-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }

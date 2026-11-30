@@ -29,9 +29,9 @@
       <div class="table-wrap"><table><thead><tr><th>商品</th><th>规格</th><th>数量</th><th>售价</th><th>成本价</th><th>本次拿货供应商</th><th>金额</th><th>SKU 利润</th><th>操作</th></tr></thead>
         <tbody><tr v-for="(row, index) in rows" :key="row.key">
           <td><span v-if="row.existing">{{ row.name }}</span><n-select v-else v-model:value="row.spuId" :options="productOptions" filterable remote placeholder="名称 / 拼音 / 条码" @search="searchProducts" @update:value="() => chooseProduct(row)" /></td>
-          <td><n-select v-model:value="row.skuId" :options="row.skus.map(s => ({ label: skuLabel(s), value: s.id }))" :disabled="!row.spuId || row.purchaseConfirmed || row.returnedQty > 0" placeholder="选择规格" @update:value="() => quoteNew(row)" /></td>
+          <td><n-select v-model:value="row.skuId" :options="row.skus.map(s => ({ label: skuLabel(s), value: s.id }))" :disabled="!row.spuId || row.purchaseConfirmed || row.returnedQty > 0" placeholder="选择规格" @update:value="() => { normalizeRowQty(row); quoteNew(row) }" /></td>
           <td>
-            <n-input v-model:value="row.quantity" :disabled="!row.skuId || row.purchaseConfirmed" placeholder="数量" @blur="quoteNew(row)" />
+            <n-input v-model:value="row.quantity" :disabled="!row.skuId || row.purchaseConfirmed" :allow-input="allowQtyInput(rowAllowDecimal(row))" placeholder="数量" @blur="quoteNew(row)" />
             <small v-if="row.returnedQty > 0" class="hint">已退 {{ row.returnedQty }}</small>
           </td>
           <td class="price-cell">
@@ -68,6 +68,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
+import { allowQtyInput } from '@/utils/quantity'
 import type { OrderListItem, OrderUpdatePayload, ProductSKU, ProductSPU } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 
@@ -130,6 +131,16 @@ async function chooseProduct(row: Row) {
   }
 }
 function skuLabel(sku: ProductSKU) { return Object.values(sku.specs || {}).join(' ') || String(sku.id) }
+function rowAllowDecimal(row: Row): boolean {
+  if (!row.skuId) return true
+  const sku = row.skus.find(s => s.id === row.skuId)
+  return sku ? sku.allow_decimal !== false : true
+}
+function normalizeRowQty(row: Row) {
+  if (rowAllowDecimal(row) || !row.quantity.includes('.')) return
+  const whole = Math.floor(Number(row.quantity))
+  row.quantity = whole > 0 ? String(whole) : '1'
+}
 async function quoteNew(row: Row) {
   if (!row.skuId) return
   const result = await priceApi.quote({ customer_id: props.order.customer_id, items: [{ sku_id: row.skuId, quantity: row.quantity || '1' }] })
@@ -162,7 +173,7 @@ function confirmPrice(row: Row) {
 }
 async function save() {
   if (!rows.value.length) { message.warning('订单至少保留一行商品；如需清空请取消订单'); return }
-  if (rows.value.some(row => !row.skuId || !/^(?:\d+)(?:\.\d)?$/.test(row.quantity) || Number(row.quantity) <= 0)) {
+  if (rows.value.some(row => !row.skuId || !/^(?:\d+)(?:\.\d{1,2})?$/.test(row.quantity) || Number(row.quantity) <= 0)) {
     message.warning('请选好商品并填写有效数量'); return
   }
   if (rows.value.some(row => row.returnedQty > 0 && Number(row.quantity) < row.returnedQty)) {

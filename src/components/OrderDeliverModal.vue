@@ -35,6 +35,7 @@ import { h, ref, watch } from 'vue'
 import { NButton, NInput, useMessage, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { orderApi } from '@/api'
+import { allowQtyInput } from '@/utils/quantity'
 import type { OrderListItem } from '@/types'
 
 interface DeliverRow {
@@ -42,7 +43,7 @@ interface DeliverRow {
   name: string
   unit: string
   ordered: number
-  delivered: number | null
+  delivered: string
 }
 
 const props = defineProps<{ show: boolean; order: OrderListItem | null }>()
@@ -63,11 +64,11 @@ const columns: DataTableColumns<DeliverRow> = [
   {
     title: '实送数量', key: 'delivered', width: 140,
     render: (row) => h(NInput, {
-      value: row.delivered == null ? '' : String(row.delivered),
+      value: row.delivered,
       size: 'small',
+      allowInput: allowQtyInput(true),
       onUpdateValue: (value: string) => {
-        const parsed = Number(value)
-        row.delivered = Number.isFinite(parsed) ? parsed : null
+        row.delivered = value
       },
     }),
   },
@@ -82,7 +83,7 @@ watch(
       name: `${item.spu_name} ${item.sku_spec || ''}`.trim(),
       unit: item.unit,
       ordered: Number(item.quantity),
-      delivered: Number(item.delivered_quantity ?? item.quantity),
+      delivered: String(item.delivered_quantity ?? item.quantity),
     }))
     deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm')
   },
@@ -91,7 +92,10 @@ watch(
 
 async function save() {
   if (!props.order) return
-  if (rows.value.some((row) => row.delivered == null || row.delivered < 0 || row.delivered > row.ordered)) {
+  if (rows.value.some((row) => {
+    const n = Number(row.delivered)
+    return row.delivered.trim() === '' || !Number.isFinite(n) || n < 0 || n > row.ordered
+  })) {
     message.warning('实送数量必须大于等于 0，且不超过下单数量')
     return
   }
@@ -106,7 +110,7 @@ async function save() {
       props.order.id,
       rows.value.map((row) => ({
         order_item_id: row.order_item_id,
-        delivered_quantity: String(row.delivered),
+        delivered_quantity: row.delivered,
       })),
       at ? at.toISOString() : undefined,
     )

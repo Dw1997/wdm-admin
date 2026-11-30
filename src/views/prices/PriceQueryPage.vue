@@ -164,7 +164,7 @@ function renderSkuPanel(r: CustomerPriceRow) {
       label: '1 个 SKU 等于',
       value: `${r.base_qty}${r.base_unit ? ` ${r.base_unit}` : ''}`,
     },
-    { label: '数量小数', value: r.allow_decimal ? '允许 1 位小数' : '必须整数' },
+    { label: '数量小数', value: r.allow_decimal ? '允许 2 位小数' : '必须整数' },
   ]
   return h('div', { style: 'padding: 8px 8px 8px 32px' }, [
     h(NDescriptions, { column: 3, size: 'small', bordered: true, labelStyle: 'width:120px' }, {

@@ -34,11 +34,11 @@ export function escapeHtml(value: unknown): string {
     .replace(/"/g, '&quot;')
 }
 
-/** 数量：整数不带小数，有小数保留 1 位。 */
+/** 数量：最多保留 2 位小数并去掉多余尾零（1.50 -> "1.5"、2.00 -> "2"）。 */
 export function formatQty(value: string | number): string {
   const num = Number(value ?? 0)
   if (!Number.isFinite(num)) return '0'
-  return Number.isInteger(num) ? String(num) : num.toFixed(1)
+  return Number(num.toFixed(2)).toString()
 }
 
 export function formatMoney(value: string | number): string {
@@ -76,7 +76,7 @@ export function rmbUpper(value: string | number): string {
     rest = Math.floor(rest / 10000)
     group += 1
   }
-  text = text.replace(/零+$/, '') || '零'
+  text = text.replace(/^零+/, '').replace(/零+$/, '') || '零'
   const jiao = Number(decPart[0])
   const fen = Number(decPart[1])
   let result = `${text}元`
@@ -177,9 +177,9 @@ function salesNotePages(note: SalesNote, options: SalesPrintOptions): string {
             ? `　商品金额 ¥${formatMoney(note.total_amount)}　优惠券抵扣${note.coupon_name ? `（${escapeHtml(note.coupon_name)}）` : ''} −${formatMoney(note.coupon_amount ?? 0)}`
             : ''
         }${
-          Number(note.freight_deduction) > 0 ? `　运费抵扣 −${formatMoney(note.freight_deduction)}` : ''
+          Number(note.freight_deduction) > 0 ? `　运费抵扣（店家承担） −${formatMoney(note.freight_deduction)}` : ''
         }${Number(note.discount_amount) > 0 && !isCounter ? `　抹零 −${formatMoney(note.discount_amount)}` : ''}${
-          note.freight_mode === 'customer_paid' ? '　运费到付' : ''
+          note.freight_mode === 'store_paid' ? '　运费：店家承担（包邮）' : ''
         }</div>
         <div class="big">应收 ¥${formatMoney(note.amount_due)}</div>
       </div>

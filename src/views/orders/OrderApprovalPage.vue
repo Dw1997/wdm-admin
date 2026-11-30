@@ -1,62 +1,103 @@
 <template>
   <div class="page-container order-approval-page">
-    <n-tabs v-model:value="activeTab" type="line">
-      <n-tab-pane name="credit" tab="超额订单审批">
-    <div class="card-section">
-      <div class="page-header">
-        <div>
-          <h2 class="page-title">待审核订单</h2>
-          <span class="result-count">共 {{ total }} 条待审批订单（超授信额度）</span>
-        </div>
-        <n-button :loading="loading" @click="load">刷新</n-button>
-      </div>
+    <div class="card-section filter-card">
+      <n-tabs v-model:value="activeTab" type="line" class="approval-tabs">
+        <n-tab-pane name="credit" tab="超额订单审批" />
+        <n-tab-pane name="price" tab="送达前改价审批" />
+      </n-tabs>
 
-      <div class="filter-grid">
-        <div class="filter-item date-filter">
-          <label>提交日期</label>
-          <n-date-picker v-model:value="dateRange" type="daterange" clearable format="yyyy-MM-dd" />
+      <template v-if="activeTab === 'credit'">
+        <div class="page-header">
+          <div>
+            <h2 class="page-title">待审核订单</h2>
+            <span class="result-count">共 {{ total }} 条待审批订单（超授信额度）</span>
+          </div>
+          <n-button :loading="loading" @click="load">刷新</n-button>
         </div>
-        <div class="filter-item">
-          <label>客户</label>
-          <n-select
-            v-model:value="filters.customer_id"
-            :options="customerOptions"
-            clearable
-            filterable
-            placeholder="全部客户"
-          />
-        </div>
-        <div class="filter-item">
-          <label>归属销售</label>
-          <n-select
-            v-model:value="filters.sales_id"
-            :options="salesOptions"
-            clearable
-            filterable
-            placeholder="全部销售"
-          />
-        </div>
-        <div class="filter-item">
-          <label>排序方式</label>
-          <n-select v-model:value="filters.order_by" :options="orderByOptions" />
-        </div>
-        <div class="filter-actions">
-          <n-button @click="reset">重置</n-button>
-          <n-button type="primary" :loading="loading" @click="search">查询</n-button>
-        </div>
-      </div>
 
+        <div class="filter-grid">
+          <div class="filter-item date-filter">
+            <label>提交日期</label>
+            <n-date-picker v-model:value="dateRange" type="daterange" clearable format="yyyy-MM-dd" />
+          </div>
+          <div class="filter-item">
+            <label>客户</label>
+            <n-select
+              v-model:value="filters.customer_id"
+              :options="customerOptions"
+              clearable
+              filterable
+              placeholder="全部客户"
+            />
+          </div>
+          <div class="filter-item">
+            <label>归属销售</label>
+            <n-select
+              v-model:value="filters.sales_id"
+              :options="salesOptions"
+              clearable
+              filterable
+              placeholder="全部销售"
+            />
+          </div>
+          <div class="filter-item">
+            <label>排序方式</label>
+            <n-select v-model:value="filters.order_by" :options="orderByOptions" />
+          </div>
+          <div class="filter-actions">
+            <n-button @click="reset">重置</n-button>
+            <n-button type="primary" :loading="loading" @click="search">查询</n-button>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
+        <div class="page-header price-header">
+          <div>
+            <h2 class="page-title">送达前改价审批</h2>
+            <span class="result-count">共 {{ adjustTotal }} 条改价申请</span>
+          </div>
+          <div class="header-tools">
+            <n-radio-group v-model:value="adjustStatus" size="small" @update:value="searchAdjustments">
+              <n-radio-button value="pending">待审批</n-radio-button>
+              <n-radio-button value="all">全部</n-radio-button>
+            </n-radio-group>
+            <n-button :loading="adjustLoading" @click="loadAdjustments">刷新</n-button>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <div class="card-section table-card">
       <n-data-table
+        v-if="activeTab === 'credit'"
+        class="approval-table"
+        flex-height
         :columns="columns"
         :data="list"
         :loading="loading"
         :bordered="false"
         size="small"
+        :scroll-x="1020"
         :row-key="(row: OrderApprovalItem) => row.order.id"
       />
+      <n-data-table
+        v-else
+        class="approval-table"
+        flex-height
+        :columns="adjustColumns"
+        :data="adjustList"
+        :loading="adjustLoading"
+        :bordered="false"
+        size="small"
+        :scroll-x="1200"
+        :row-key="(row: OrderPriceAdjustment) => row.id"
+      />
+    </div>
 
-      <div class="pagination-bar">
-        <span>每页 {{ pageSize }} 条</span>
+    <div class="pagination-footer">
+      <template v-if="activeTab === 'credit'">
+        <span>共 {{ total }} 条 · 每页 {{ pageSize }} 条</span>
         <n-pagination
           v-model:page="page"
           :page-size="pageSize"
@@ -64,48 +105,18 @@
           show-quick-jumper
           @update:page="load"
         />
-      </div>
+      </template>
+      <template v-else>
+        <span>共 {{ adjustTotal }} 条 · 每页 {{ adjustPageSize }} 条</span>
+        <n-pagination
+          v-model:page="adjustPage"
+          :page-size="adjustPageSize"
+          :item-count="adjustTotal"
+          show-quick-jumper
+          @update:page="loadAdjustments"
+        />
+      </template>
     </div>
-      </n-tab-pane>
-
-      <n-tab-pane name="price" tab="送达前改价审批">
-        <div class="card-section">
-          <div class="page-header">
-            <div>
-              <h2 class="page-title">送达前改价审批</h2>
-              <span class="result-count">共 {{ adjustTotal }} 条改价申请</span>
-            </div>
-            <div class="header-tools">
-              <n-radio-group v-model:value="adjustStatus" size="small" @update:value="searchAdjustments">
-                <n-radio-button value="pending">待审批</n-radio-button>
-                <n-radio-button value="all">全部</n-radio-button>
-              </n-radio-group>
-              <n-button :loading="adjustLoading" @click="loadAdjustments">刷新</n-button>
-            </div>
-          </div>
-
-          <n-data-table
-            :columns="adjustColumns"
-            :data="adjustList"
-            :loading="adjustLoading"
-            :bordered="false"
-            size="small"
-            :row-key="(row: OrderPriceAdjustment) => row.id"
-          />
-
-          <div class="pagination-bar">
-            <span>每页 {{ adjustPageSize }} 条</span>
-            <n-pagination
-              v-model:page="adjustPage"
-              :page-size="adjustPageSize"
-              :item-count="adjustTotal"
-              show-quick-jumper
-              @update:page="loadAdjustments"
-            />
-          </div>
-        </div>
-      </n-tab-pane>
-    </n-tabs>
 
     <!-- 同意审批弹窗 -->
     <n-modal v-model:show="approveVisible" preset="card" title="同意超额订单" style="width: 480px; max-width: 95vw">
@@ -776,11 +787,37 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.order-approval-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.approval-tabs {
+  margin-bottom: 12px;
+}
+
+.approval-tabs :deep(.n-tabs-pane-wrapper) {
+  display: none;
+}
+
 .page-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
+}
+
+.price-header {
+  margin-bottom: 0;
 }
 
 .page-title {
@@ -791,7 +828,7 @@ onMounted(() => {
 
 .result-count {
   font-size: 13px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-3);
 }
 
 .filter-grid {
@@ -799,7 +836,7 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 12px;
   align-items: flex-end;
-  margin-bottom: 16px;
+  margin-bottom: 0;
 }
 
 .filter-item {
@@ -815,7 +852,7 @@ onMounted(() => {
 
 .filter-item label {
   font-size: 12px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-3);
 }
 
 .filter-actions {
@@ -823,13 +860,34 @@ onMounted(() => {
   gap: 8px;
 }
 
-.pagination-bar {
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.approval-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 16px;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
   font-size: 13px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-3);
 }
 
 .strong-txt {

@@ -1,19 +1,129 @@
 <template>
-  <div class="page-container">
-    <n-card title="采购入库与进货记录">
-      <n-space align="center" wrap style="margin-bottom: 16px">
+  <div class="page-container purchase-receipts-page">
+    <!-- 第一段：顶部固定筛选区 -->
+    <div class="card-section filter-card">
+      <div class="page-header">
+        <h2 class="page-title">采购入库与进货记录</h2>
+        <n-space>
+          <n-button type="primary" @click="openCreate">采购入库</n-button>
+          <n-button type="warning" @click="openReturn">手动退回供应商</n-button>
+        </n-space>
+      </div>
+
+      <n-tabs v-model:value="activeTab" type="line" size="small" class="page-tabs">
+        <n-tab name="pickups" tab="供应商对单拿货" />
+        <n-tab name="receipts" tab="全部进货记录" />
+      </n-tabs>
+
+      <!-- 供应商对单拿货筛选 -->
+      <div v-if="activeTab === 'pickups'" class="filter-bar">
+        <n-radio-group :value="pickupStatus" size="small" @update:value="onPickupStatusChange">
+          <n-radio-button value="unconfirmed">未确认</n-radio-button>
+          <n-radio-button value="confirmed">已确认</n-radio-button>
+          <n-radio-button value="all">全部</n-radio-button>
+        </n-radio-group>
+        <n-select
+          v-model:value="pickupVendorId"
+          :options="realVendorOptions"
+          filterable
+          clearable
+          placeholder="筛选供应商"
+          style="width: 190px"
+          @update:value="loadPickups"
+        />
+        <n-button-group size="small">
+          <n-button :type="pickupDatePreset === 'all' ? 'primary' : 'default'" @click="applyDatePreset('all')">全部</n-button>
+          <n-button :type="pickupDatePreset === 'today' ? 'primary' : 'default'" @click="applyDatePreset('today')">今天</n-button>
+          <n-button :type="pickupDatePreset === 'yesterday' ? 'primary' : 'default'" @click="applyDatePreset('yesterday')">昨天</n-button>
+          <n-button :type="pickupDatePreset === 'last7' ? 'primary' : 'default'" @click="applyDatePreset('last7')">近7天</n-button>
+        </n-button-group>
+        <n-date-picker v-model:value="pickupDateRange" type="daterange" clearable @update:value="onPickupDateChange" />
+        <n-button @click="loadPickups">刷新</n-button>
+      </div>
+
+      <!-- 全部进货记录筛选 -->
+      <div v-else class="filter-bar">
         <n-select v-model:value="sourceFilter" :options="sourceOptions" clearable placeholder="全部类型" style="width: 150px" @update:value="resetPage" />
+        <n-select v-model:value="statusFilter" :options="statusOptions" clearable placeholder="全部状态" style="width: 130px" @update:value="resetPage" />
         <n-select v-model:value="vendorFilter" :options="vendorFilterOptions" filterable clearable placeholder="筛选供应商" style="width: 190px" @update:value="resetPage" />
         <n-select v-model:value="spuFilter" :options="spuOptions" filterable clearable placeholder="筛选商品 (SPU)" style="width: 220px" @update:value="resetPage" />
         <n-date-picker v-model:value="dateRange" type="daterange" clearable @update:value="resetPage" />
         <n-button @click="load">刷新</n-button>
-        <n-button type="primary" @click="openCreate">采购入库</n-button>
-        <n-button type="warning" @click="openReturn">手动退回供应商</n-button>
-      </n-space>
+      </div>
+    </div>
 
-      <n-data-table :columns="columns" :data="receipts" :loading="loading" :bordered="false" />
-      <n-pagination v-if="total > 20" v-model:page="page" :page-size="20" :item-count="total" @update:page="load" />
-    </n-card>
+    <!-- 第二段：中间自适应滚动列表区 -->
+    <div class="card-section table-card">
+      <n-spin v-if="activeTab === 'pickups'" :show="pickupLoading" class="pickup-spin">
+        <div class="pickup-scroll">
+          <div v-if="pickupData.groups.length" class="pickup-group-list">
+            <n-card v-for="group in pickupData.groups" :key="pickupGroupKey(group)" size="small">
+              <template #header>
+                <n-space align="center" :size="10">
+                  <span class="pickup-date">{{ group.date }}</span>
+                  <strong>{{ group.vendor_name }}</strong>
+                  <n-tag size="small" :type="group.unconfirmed_count > 0 ? 'warning' : 'success'">
+                    {{ group.unconfirmed_count > 0 ? `待确认 ${group.unconfirmed_count} 笔` : `全部已确认 ${group.confirmed_count} 笔` }}
+                  </n-tag>
+                  <span class="pickup-total">
+                    {{ group.unconfirmed_count > 0 ? '待确认合计' : '合计' }}：
+                    <strong class="money">¥{{ groupTotal(group).toFixed(2) }}</strong>
+                  </span>
+                </n-space>
+              </template>
+              <template #header-extra>
+                <n-button
+                  v-if="group.unconfirmed_count > 0"
+                  type="primary"
+                  size="small"
+                  :loading="!!confirmingGroups[pickupGroupKey(group)]"
+                  @click="requestConfirmGroup(group)"
+                >
+                  一键确认拿货
+                </n-button>
+              </template>
+              <n-data-table size="small" :columns="pickupColumns(group)" :data="group.items" :bordered="false" />
+            </n-card>
+          </div>
+          <n-empty v-else description="暂无对单拿货记录" style="padding: 40px 0" />
+        </div>
+      </n-spin>
+
+      <n-data-table
+        v-else
+        class="receipts-table"
+        flex-height
+        remote
+        size="small"
+        :columns="columns"
+        :data="receipts"
+        :loading="loading"
+        :bordered="false"
+        :scroll-x="1200"
+        :row-key="(r: PurchaseReceipt) => r.id"
+      />
+    </div>
+
+    <!-- 第三段：底部固定栏 -->
+    <div class="pagination-footer">
+      <n-space v-if="activeTab === 'pickups'" align="center" :size="24" class="pickup-summary">
+        <span>共 <strong>{{ pickupData.total_groups }}</strong> 个分组</span>
+        <span>未确认 <strong>{{ pickupData.unconfirmed_items }}</strong> / 总 <strong>{{ pickupData.total_items }}</strong> 行</span>
+        <span>待确认金额 <strong class="money">¥{{ pickupPendingAmount.toFixed(2) }}</strong></span>
+      </n-space>
+      <template v-else>
+        <span class="result-count">共 {{ total }} 条</span>
+        <n-pagination
+          :page="page"
+          :page-size="pageSize"
+          :item-count="total"
+          :page-sizes="[20, 50, 100]"
+          show-size-picker
+          @update:page="onPageChange"
+          @update:page-size="onPageSizeChange"
+        />
+      </template>
+    </div>
 
     <!-- 采购入库弹窗（产地采购 / 本地市场进货，支持按 SPU 或 SKU，支持勾选当场付款） -->
     <n-modal v-model:show="createVisible" preset="card" title="采购入库（产地 / 本地市场进货）" style="width: 820px; max-width: 96vw">
@@ -48,7 +158,7 @@
           filterable
           placeholder="选择具体规格 (SKU)"
         />
-        <n-input v-model:value="row.quantity" placeholder="数量" />
+        <n-input v-model:value="row.quantity" placeholder="数量" :allow-input="allowQtyInput(true)" />
         <n-input v-model:value="row.unit_cost" placeholder="实际进价" />
         <n-checkbox v-model:checked="row.update_cost" :disabled="row.mode === 'spu'">更新成本</n-checkbox>
         <n-button text type="error" :disabled="formItems.length === 1" @click="formItems.splice(index, 1)">删除</n-button>
@@ -105,7 +215,7 @@
           filterable
           placeholder="选择规格 (SKU)"
         />
-        <n-input v-model:value="row.quantity" placeholder="退货数量" />
+        <n-input v-model:value="row.quantity" placeholder="退货数量" :allow-input="allowQtyInput(true)" />
         <n-input v-model:value="row.unit_cost" placeholder="退货单价" />
         <n-button text type="error" :disabled="returnItems.length === 1" @click="returnItems.splice(index, 1)">删除</n-button>
       </div>
@@ -118,11 +228,11 @@
 
     <!-- 更正进价 / 供应商弹窗 -->
     <n-modal v-model:show="correctVisible" preset="card" title="更正实际进价 / 供应商" style="width: 480px; max-width: 95vw">
-      <n-space vertical v-if="correctItem && correctReceipt">
-        <div>商品：{{ correctItem.sku_name || `${correctItem.spu_name}（${correctItem.base_unit}）` }}，原进价 ¥{{ correctItem.unit_cost }}</div>
+      <n-space vertical v-if="correctItemLabel">
+        <div>商品：{{ correctItemLabel }}，原进价 ¥{{ correctOriginalCost }}</div>
         <n-select
           v-model:value="correctVendorId"
-          :options="correctReceipt.source_type === 'order' ? realVendorOptions : vendorFilterOptions"
+          :options="correctSourceType === 'order' ? realVendorOptions : vendorFilterOptions"
           filterable
           placeholder="供应商"
         />
@@ -138,21 +248,39 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
-import { NButton, NTag, type DataTableColumns } from 'naive-ui'
+import { computed, h, onMounted, ref, watch } from 'vue'
+import { NButton, NInput, NTag, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { fetchAllPages, productApi, purchaseApi, vendorApi } from '@/api'
-import type { ProductSKU, ProductSPU, PurchaseReceipt, Vendor } from '@/types'
+import { allowQtyInput } from '@/utils/quantity'
+import type {
+  ProductSKU,
+  ProductSPU,
+  PurchaseReceipt,
+  Vendor,
+  VendorPickupGroup,
+  VendorPickupItem,
+  VendorPickupList,
+  VendorPickupStatus,
+} from '@/types'
 
 type Row = { mode: 'spu' | 'sku'; spu_id: number | null; sku_id: number | null; quantity: string; unit_cost: string; update_cost: boolean }
 const blank = (): Row => ({ mode: 'spu', spu_id: null, sku_id: null, quantity: '1', unit_cost: '', update_cost: false })
 
+const COST_PATTERN = /^\d+(?:\.\d{1,4})?$/
+
 const message = useMessage()
+const dialog = useDialog()
+
+const activeTab = ref<string>('pickups')
+
 const receipts = ref<PurchaseReceipt[]>([])
 const total = ref(0)
 const page = ref(1)
+const pageSize = ref(20)
 const loading = ref(false)
 const saving = ref(false)
+const receiptsDirty = ref(false)
 
 const createVisible = ref(false)
 const createVendorId = ref<number>(0)
@@ -168,21 +296,51 @@ const returnRemark = ref('')
 const returnItems = ref<Row[]>([blank()])
 
 const correctVisible = ref(false)
-const correctReceipt = ref<PurchaseReceipt | null>(null)
-const correctItem = ref<PurchaseReceipt['items'][number] | null>(null)
+const correctReceiptId = ref<number | null>(null)
+const correctVersion = ref(0)
+const correctSourceType = ref<'order' | 'stock' | 'return'>('stock')
+const correctItemId = ref<number | null>(null)
+const correctItemLabel = ref('')
+const correctOriginalCost = ref('')
 const correctVendorId = ref<number>(0)
 const correctCost = ref('')
 const correctReason = ref('')
 
 const sourceFilter = ref<string | null>(null)
+const statusFilter = ref<string | null>(null)
 const vendorFilter = ref<number | null>(null)
 const spuFilter = ref<number | null>(null)
 const dateRange = ref<[number, number] | null>(null)
+
+// 对单拿货筛选
+const pickupStatus = ref<VendorPickupStatus>('unconfirmed')
+const pickupVendorId = ref<number | null>(null)
+const pickupDateRange = ref<[number, number] | null>(null)
+const pickupDatePreset = ref<'all' | 'today' | 'yesterday' | 'last7' | 'custom'>('all')
+const pickupLoading = ref(false)
+const pickupData = ref<VendorPickupList>({
+  total_groups: 0,
+  total_items: 0,
+  unconfirmed_items: 0,
+  confirmed_items: 0,
+  total_amount: '0',
+  unconfirmed_amount: '0',
+  groups: [],
+})
+// 未确认行微调后的进价，key 为 order_item_id
+const pickupCostEdits = ref<Record<number, string>>({})
+const confirmingGroups = ref<Record<string, boolean>>({})
+const confirmingRows = ref<Record<number, boolean>>({})
 
 const sourceOptions = [
   { label: '采购入库', value: 'stock' },
   { label: '临时拿货', value: 'order' },
   { label: '退回供应商', value: 'return' },
+]
+const statusOptions = [
+  { label: '草稿', value: 'draft' },
+  { label: '已确认', value: 'confirmed' },
+  { label: '已取消', value: 'cancelled' },
 ]
 const payMethods = [
   { label: '微信', value: 'wechat' },
@@ -279,6 +437,211 @@ const columns: DataTableColumns<PurchaseReceipt> = [
   },
 ]
 
+// ---------- 对单拿货 ----------
+function pickupGroupKey(group: VendorPickupGroup) {
+  return `${group.date}#${group.vendor_id}`
+}
+
+function pickupCostOf(item: VendorPickupItem) {
+  const edited = pickupCostEdits.value[item.order_item_id]
+  return edited !== undefined ? edited : item.unit_cost
+}
+
+function isCostEdited(item: VendorPickupItem) {
+  const edited = pickupCostEdits.value[item.order_item_id]
+  return edited !== undefined && edited !== item.unit_cost
+}
+
+function lineAmount(item: VendorPickupItem) {
+  return (Number(item.quantity) || 0) * (Number(pickupCostOf(item)) || 0)
+}
+
+function groupTotal(group: VendorPickupGroup) {
+  const items = group.unconfirmed_count > 0 ? group.items.filter((i) => !i.confirmed) : group.items
+  return items.reduce((sum, item) => sum + lineAmount(item), 0)
+}
+
+const pickupPendingAmount = computed(() =>
+  pickupData.value.groups.reduce(
+    (sum, group) => sum + group.items.filter((i) => !i.confirmed).reduce((s, item) => s + lineAmount(item), 0),
+    0,
+  ),
+)
+
+function pickupColumns(group: VendorPickupGroup): DataTableColumns<VendorPickupItem> {
+  return [
+    {
+      title: '关联订单',
+      key: 'order_no',
+      width: 150,
+      render: (row) => h('span', { class: 'pickup-order-no' }, row.order_no),
+    },
+    { title: '客户', key: 'customer_name', width: 120 },
+    {
+      title: '商品 / 规格',
+      key: 'spu_name',
+      minWidth: 180,
+      render: (row) => row.sku_name || row.spu_name,
+    },
+    {
+      title: '数量',
+      key: 'quantity',
+      width: 100,
+      render: (row) => row.quantity,
+    },
+    {
+      title: '实际进价',
+      key: 'unit_cost',
+      width: 140,
+      render: (row) => {
+        if (row.confirmed) return `¥${Number(row.unit_cost).toFixed(2)}`
+        return h(NInput, {
+          size: 'small',
+          value: pickupCostOf(row),
+          status: isCostEdited(row) ? 'warning' : undefined,
+          onUpdateValue: (value: string) => {
+            pickupCostEdits.value[row.order_item_id] = value
+          },
+        })
+      },
+    },
+    {
+      title: '小计',
+      key: 'amount',
+      width: 110,
+      render: (row) => `¥${lineAmount(row).toFixed(2)}`,
+    },
+    {
+      title: '状态',
+      key: 'confirmed',
+      width: 90,
+      render: (row) =>
+        h(
+          NTag,
+          { size: 'small', type: row.confirmed ? 'success' : 'warning' },
+          { default: () => (row.confirmed ? '已确认' : '未确认') },
+        ),
+    },
+    {
+      title: '操作',
+      key: 'action',
+      width: 140,
+      render: (row) => {
+        if (!row.confirmed) {
+          return h(
+            NButton,
+            {
+              text: true,
+              type: 'primary',
+              size: 'small',
+              loading: !!confirmingRows.value[row.order_item_id],
+              onClick: () => requestConfirm([row], group, pickupGroupKey(group), row.order_item_id),
+            },
+            { default: () => '单行确认' },
+          )
+        }
+        if (
+          row.purchase_receipt_id != null &&
+          row.purchase_receipt_version != null &&
+          row.purchase_receipt_item_id != null
+        ) {
+          return h(
+            NButton,
+            { text: true, type: 'primary', size: 'small', onClick: () => openPickupCorrection(group, row) },
+            { default: () => '更正进价/供应商' },
+          )
+        }
+        return '—'
+      },
+    },
+  ]
+}
+
+async function loadPickups() {
+  pickupLoading.value = true
+  try {
+    pickupData.value = await purchaseApi.vendorPickups({
+      status: pickupStatus.value,
+      vendor_id: pickupVendorId.value ?? undefined,
+      date_from: pickupDateRange.value ? dayjs(pickupDateRange.value[0]).format('YYYY-MM-DD') : undefined,
+      date_to: pickupDateRange.value ? dayjs(pickupDateRange.value[1]).format('YYYY-MM-DD') : undefined,
+    })
+  } finally {
+    pickupLoading.value = false
+  }
+}
+
+function onPickupStatusChange(value: string | number | boolean) {
+  pickupStatus.value = value as VendorPickupStatus
+  void loadPickups()
+}
+
+function applyDatePreset(preset: 'all' | 'today' | 'yesterday' | 'last7') {
+  pickupDatePreset.value = preset
+  const today = dayjs()
+  if (preset === 'all') {
+    pickupDateRange.value = null
+  } else if (preset === 'today') {
+    pickupDateRange.value = [today.startOf('day').valueOf(), today.endOf('day').valueOf()]
+  } else if (preset === 'yesterday') {
+    const yesterday = today.subtract(1, 'day')
+    pickupDateRange.value = [yesterday.startOf('day').valueOf(), yesterday.endOf('day').valueOf()]
+  } else {
+    pickupDateRange.value = [today.subtract(6, 'day').startOf('day').valueOf(), today.endOf('day').valueOf()]
+  }
+  void loadPickups()
+}
+
+function onPickupDateChange() {
+  pickupDatePreset.value = pickupDateRange.value ? 'custom' : 'all'
+  void loadPickups()
+}
+
+function requestConfirmGroup(group: VendorPickupGroup) {
+  requestConfirm(
+    group.items.filter((i) => !i.confirmed),
+    group,
+    pickupGroupKey(group),
+  )
+}
+
+function requestConfirm(targets: VendorPickupItem[], group: VendorPickupGroup, key: string, rowId?: number) {
+  if (!targets.length) return
+  for (const item of targets) {
+    if (!COST_PATTERN.test(pickupCostOf(item))) {
+      message.warning(
+        `「${item.sku_name || item.spu_name}」实际进价无效，请填写非负数字（最多 4 位小数）`,
+      )
+      return
+    }
+  }
+  const totalAmount = targets.reduce((sum, item) => sum + lineAmount(item), 0)
+  const rowLoading = rowId !== undefined
+  dialog.warning({
+    title: '确认拿货',
+    content: `确认向【${group.vendor_name}】确认拿货 ${targets.length} 笔，合计 ¥${totalAmount.toFixed(2)}？确认后将自动挂供应商应付并重算订单利润`,
+    positiveText: '确认拿货',
+    negativeText: '取消',
+    onPositiveClick: async () => {
+      if (rowLoading) confirmingRows.value[rowId!] = true
+      else confirmingGroups.value[key] = true
+      try {
+        const result = await purchaseApi.batchConfirmPickups(
+          targets.map((item) => ({ order_item_id: item.order_item_id, unit_cost: pickupCostOf(item) })),
+        )
+        message.success(`已确认 ${result.confirmed_count} 笔，合计 ¥${result.total_amount}`)
+        for (const item of targets) delete pickupCostEdits.value[item.order_item_id]
+        receiptsDirty.value = true
+        await loadPickups()
+      } finally {
+        if (rowLoading) delete confirmingRows.value[rowId!]
+        else delete confirmingGroups.value[key]
+      }
+    },
+  })
+}
+
+// ---------- 进货记录 ----------
 function openCreate() {
   createVendorId.value = 0
   createRemark.value = ''
@@ -296,32 +659,58 @@ function openReturn() {
 }
 
 function openCorrection(receipt: PurchaseReceipt, item: PurchaseReceipt['items'][number]) {
-  correctReceipt.value = receipt
-  correctItem.value = item
+  correctReceiptId.value = receipt.id
+  correctVersion.value = receipt.version
+  correctSourceType.value = receipt.source_type
+  correctItemId.value = item.id
+  correctItemLabel.value = item.sku_name || `${item.spu_name}（${item.base_unit}）`
+  correctOriginalCost.value = item.unit_cost
   correctVendorId.value = receipt.vendor_id
   correctCost.value = item.unit_cost
   correctReason.value = ''
   correctVisible.value = true
 }
 
+function openPickupCorrection(group: VendorPickupGroup, item: VendorPickupItem) {
+  if (
+    item.purchase_receipt_id == null ||
+    item.purchase_receipt_version == null ||
+    item.purchase_receipt_item_id == null
+  ) {
+    return
+  }
+  correctReceiptId.value = item.purchase_receipt_id
+  correctVersion.value = item.purchase_receipt_version
+  correctSourceType.value = 'order'
+  correctItemId.value = item.purchase_receipt_item_id
+  correctItemLabel.value = item.sku_name || `${item.spu_name}（${item.base_unit}）`
+  correctOriginalCost.value = item.unit_cost
+  correctVendorId.value = group.vendor_id
+  correctCost.value = item.unit_cost
+  correctReason.value = ''
+  correctVisible.value = true
+}
+
 async function saveCorrection() {
-  if (!correctReceipt.value || !correctItem.value) return
-  if (!/^\d+(?:\.\d{1,4})?$/.test(correctCost.value) || !correctReason.value.trim()) {
+  if (correctReceiptId.value == null || correctItemId.value == null) return
+  if (!COST_PATTERN.test(correctCost.value) || !correctReason.value.trim()) {
     message.warning('请填写有效进价和更正原因')
     return
   }
   saving.value = true
   try {
-    await purchaseApi.update(correctReceipt.value.id, {
-      version: correctReceipt.value.version,
-      item_id: correctItem.value.id,
+    await purchaseApi.update(correctReceiptId.value, {
+      version: correctVersion.value,
+      item_id: correctItemId.value,
       vendor_id: correctVendorId.value,
       unit_cost: correctCost.value,
       reason: correctReason.value.trim(),
     })
     correctVisible.value = false
     message.success('已更正并重算应付/利润')
-    await load()
+    await loadPickups()
+    if (activeTab.value === 'receipts') await load()
+    else receiptsDirty.value = true
   } finally {
     saving.value = false
   }
@@ -332,8 +721,9 @@ async function load() {
   try {
     const result = await purchaseApi.list({
       page: page.value,
-      page_size: 20,
+      page_size: pageSize.value,
       source_type: sourceFilter.value || undefined,
+      status: statusFilter.value || undefined,
       vendor_id: vendorFilter.value ?? undefined,
       spu_id: spuFilter.value || undefined,
       date_from: dateRange.value ? dayjs(dateRange.value[0]).format('YYYY-MM-DD') : undefined,
@@ -351,10 +741,21 @@ function resetPage() {
   void load()
 }
 
+function onPageChange(p: number) {
+  page.value = p
+  void load()
+}
+
+function onPageSizeChange(s: number) {
+  pageSize.value = s
+  page.value = 1
+  void load()
+}
+
 async function confirmDraft(row: PurchaseReceipt) {
   await purchaseApi.confirm(row.id, row.version)
   message.success('进货已确认')
-  await load()
+  await Promise.all([load(), loadPickups()])
 }
 
 async function save() {
@@ -363,7 +764,7 @@ async function save() {
       (row) =>
         (row.mode === 'spu' ? !row.spu_id : !row.sku_id) ||
         Number(row.quantity) <= 0 ||
-        !/^\d+(?:\.\d{1,4})?$/.test(row.unit_cost),
+        !COST_PATTERN.test(row.unit_cost),
     )
   ) {
     message.warning('请填好商品、数量和实际进价')
@@ -390,7 +791,7 @@ async function save() {
     await purchaseApi.confirm(receipt.id, receipt.version, payment)
     createVisible.value = false
     message.success('采购已入库')
-    await load()
+    await Promise.all([load(), loadPickups()])
   } finally {
     saving.value = false
   }
@@ -406,7 +807,7 @@ async function saveReturn() {
       (row) =>
         (row.mode === 'spu' ? !row.spu_id : !row.sku_id) ||
         Number(row.quantity) <= 0 ||
-        !/^\d+(?:\.\d{1,4})?$/.test(row.unit_cost),
+        !COST_PATTERN.test(row.unit_cost),
     )
   ) {
     message.warning('请填好退货商品、数量和退货单价')
@@ -426,14 +827,21 @@ async function saveReturn() {
     })
     returnVisible.value = false
     message.success('已记录退回供应商并冲减应付')
-    await load()
+    await Promise.all([load(), loadPickups()])
   } finally {
     saving.value = false
   }
 }
 
+watch(activeTab, (tab) => {
+  if (tab === 'receipts' && receiptsDirty.value) {
+    receiptsDirty.value = false
+    resetPage()
+  }
+})
+
 onMounted(async () => {
-  await load()
+  await Promise.all([load(), loadPickups()])
   const [spus, skus, vendors] = await Promise.all([
     fetchAllPages<ProductSPU>((p) => productApi.spus({ page: p, page_size: 50 })),
     fetchAllPages<ProductSKU>((p) => productApi.allSkus({ page: p, page_size: 50 })),
@@ -449,6 +857,86 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.purchase-receipts-page {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: hidden;
+}
+
+.filter-card {
+  flex-shrink: 0;
+  z-index: 10;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.filter-card .page-header {
+  margin-bottom: 8px;
+}
+
+.page-tabs {
+  margin-bottom: 8px;
+}
+
+.filter-card .filter-bar {
+  margin-bottom: 0;
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.receipts-table {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.pickup-spin,
+.pickup-spin :deep(.n-spin-container),
+.pickup-spin :deep(.n-spin-content) {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pickup-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pickup-summary {
+  color: var(--text-3);
+  font-size: 13px;
+}
+
+.pagination-footer {
+  flex-shrink: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.06);
+}
+
+.result-count {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
 .purchase-row {
   display: grid;
   grid-template-columns: 96px 2.2fr 1fr 1fr auto auto;
@@ -463,8 +951,19 @@ onMounted(async () => {
   align-items: center;
   margin: 10px 0;
 }
-.n-pagination {
-  margin-top: 16px;
-  justify-content: flex-end;
+.pickup-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pickup-date {
+  font-family: monospace;
+  font-size: 13px;
+}
+.pickup-order-no {
+  font-family: monospace;
+}
+.money {
+  color: var(--danger);
 }
 </style>

@@ -76,13 +76,25 @@
           @update:value="onTabSelect"
         >
           <n-tab-pane v-for="tab in tabStore.tabs" :key="tab.key" :name="tab.key" :closable="tab.closable">
-            <template #tab>{{ tab.label }}</template>
+            <template #tab>
+              <span class="tab-label-hit" @contextmenu.prevent="openTabMenu($event, tab.key)">{{ tab.label }}</span>
+            </template>
           </n-tab-pane>
         </n-tabs>
+        <n-dropdown
+          placement="bottom-start"
+          trigger="manual"
+          :x="tabMenuX"
+          :y="tabMenuY"
+          :options="tabMenuOptions"
+          :show="tabMenuShow"
+          @clickoutside="tabMenuShow = false"
+          @select="onTabMenuSelect"
+        />
       </div>
       <n-layout-content
         class="content"
-        :class="{ 'full-height-content': route.name === 'sales-dashboard' || route.name === 'sales-commission-settings' || route.name === 'finance-credit-settle' || route.name === 'customers-list' || route.name === 'customers-credit' || route.name === 'order-center-list' }"
+        :class="{ 'full-height-content': FULL_HEIGHT_ROUTES.has(String(route.name || '')) }"
         :native-scrollbar="false"
       >
         <router-view v-slot="{ Component, route }">
@@ -145,6 +157,24 @@ const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 let orderTabSequence = 0
+
+const FULL_HEIGHT_ROUTES = new Set([
+  'sales-dashboard',
+  'sales-commission-settings',
+  'finance-credit-settle',
+  'customers-list',
+  'customers-credit',
+  'order-center-list',
+  'order-center-create',
+  'order-center-approvals',
+  'suppliers-list',
+  'inventory-stocks',
+  'inventory-purchases',
+  'delivery-trips',
+  'delivery-pool',
+  'delivery-places',
+  'delivery-freight-lines',
+])
 
 function renderIcon(icon: any) {
   return () => h(NIcon, null, { default: () => h(icon) })
@@ -226,6 +256,7 @@ const menuOptions = computed(() => [
       { label: '账户管理', key: '/system/accounts', icon: renderIcon(UserCircle) },
       { label: '角色管理', key: '/system/roles', icon: renderIcon(ShieldCheck) },
       { label: '操作审计', key: '/system/audit-logs', icon: renderIcon(FileSearch) },
+      { label: '销售单模板', key: '/system/sales-template', icon: renderIcon(FileInvoice) },
     ],
   },
 ])
@@ -547,8 +578,51 @@ function onTabSelect(key: string) {
 
 function onTabClose(key: string) {
   tabStore.close(key)
+  syncActiveTabRoute()
+}
+
+const tabMenuShow = ref(false)
+const tabMenuX = ref(0)
+const tabMenuY = ref(0)
+const tabMenuTargetKey = ref('')
+
+const tabMenuOptions = computed(() => {
+  const idx = tabStore.tabs.findIndex((t) => t.key === tabMenuTargetKey.value)
+  const target = idx >= 0 ? tabStore.tabs[idx] : null
+  const hasOthers = tabStore.tabs.some((t) => t.closable && t.key !== tabMenuTargetKey.value)
+  const hasRight = idx >= 0 && tabStore.tabs.slice(idx + 1).some((t) => t.closable)
+  const hasAny = tabStore.tabs.some((t) => t.closable)
+  return [
+    { label: '关闭当前标签', key: 'close', disabled: !target?.closable },
+    { label: '关闭其他标签', key: 'close_others', disabled: !hasOthers },
+    { label: '关闭右侧标签', key: 'close_right', disabled: !hasRight },
+    { label: '关闭全部标签', key: 'close_all', disabled: !hasAny },
+  ]
+})
+
+function openTabMenu(e: MouseEvent, key: string) {
+  tabMenuShow.value = false
+  tabMenuTargetKey.value = key
+  tabMenuX.value = e.clientX
+  tabMenuY.value = e.clientY
+  nextTick(() => {
+    tabMenuShow.value = true
+  })
+}
+
+function syncActiveTabRoute() {
   const active = tabStore.tabs.find((t) => t.key === tabStore.activeKey)
-  if (active) router.push(active.path)
+  if (active && active.path !== route.fullPath) router.push(active.path)
+}
+
+function onTabMenuSelect(action: string) {
+  tabMenuShow.value = false
+  const key = tabMenuTargetKey.value
+  if (action === 'close') tabStore.close(key)
+  else if (action === 'close_others') tabStore.closeOthers(key)
+  else if (action === 'close_right') tabStore.closeRight(key)
+  else if (action === 'close_all') tabStore.closeAll()
+  syncActiveTabRoute()
 }
 
 
@@ -638,6 +712,7 @@ watch(() => route.fullPath, () => tabStore.open(route), { immediate: true })
 }
 .header-left, .header-right { display: flex; align-items: center; gap: 12px; }
 .tab-bar { padding: 8px 20px 0; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.tab-label-hit { display: inline-flex; align-items: center; }
 /* 标签页：平铺风格，激活项用主色淡底 + 主色文字 */
 .tab-bar :deep(.n-tabs-tab) { border-radius: 8px 8px 0 0; }
 .tab-bar :deep(.n-tabs-tab--active) {
