@@ -31,19 +31,23 @@
             placeholder="搜索名称、拼音或手机号" @search="searchCustomers" @update:value="changeCustomer"
             @keydown.tab="onCustomerTab" @update:show="(show: boolean) => { if (!show) customerSearchQuery = '' }" />
         </label>
-        <label class="trip-field">出车趟次
+        <div class="field-item trip-field">
+          <div class="field-label-row">
+            <span>出车趟次</span>
+            <label class="delivered-inline" title="先送货后录单时打开，不排车">
+              <span>已送达</span>
+              <n-switch v-model:value="markDelivered" size="small" />
+            </label>
+          </div>
           <n-select v-model:value="routeTripId" :options="tripOptions" clearable :disabled="deliveryMode !== 'route' || markDelivered"
             :placeholder="deliveryMode !== 'route' ? '仅跟车送可选' : (markDelivered ? '已送达，不排车' : '未选则自动排车或待排车')" />
-        </label>
+        </div>
         <label>归属业务员<n-input :value="customer?.sales_name || '—'" readonly /></label>
         <label>订单来源
           <n-select v-model:value="source" :options="[{label:'客户来电',value:'phone_in'},{label:'线路询单',value:'route_call'}]" />
         </label>
         <label>配送方式
           <n-select v-model:value="deliveryMode" :options="deliveryOptions" @update:value="changeDelivery" />
-        </label>
-        <label class="delivered-field" title="先送货后录单时打开，不排车">已送达
-          <span class="switch-box"><n-switch v-model:value="markDelivered" size="small" /></span>
         </label>
         <label>送达时间
           <n-date-picker
@@ -751,12 +755,13 @@ onBeforeUnmount(() => {
 .record-page > .n-card:first-child { flex: 0 0 auto; }
 .product-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .product-card :deep(.n-card__content) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }
-.header-grid { display: grid; grid-template-columns: minmax(120px, 1.3fr) minmax(115px, 1.1fr) minmax(85px, 0.85fr) minmax(100px, 0.95fr) minmax(120px, 1.1fr) auto minmax(150px, 1.2fr); gap: 10px; align-items: end; }
-.header-grid > label { min-width: 0; }
+.header-grid { display: grid; grid-template-columns: minmax(120px, 1.3fr) minmax(150px, 1.2fr) minmax(85px, 0.85fr) minmax(100px, 0.95fr) minmax(120px, 1.1fr) minmax(150px, 1.2fr); gap: 10px; align-items: end; }
+.header-grid > label, .header-grid > .field-item { min-width: 0; }
 .header-grid :deep(.n-date-picker) { width: 100%; }
 label { display: grid; gap: 5px; color: var(--text-2); font-size: 13px; }
-.delivered-field { white-space: nowrap; }
-.switch-box { display: flex; align-items: center; height: 34px; }
+.field-item { display: grid; gap: 5px; color: var(--text-2); font-size: 13px; }
+.field-label-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 20px; line-height: 20px; white-space: nowrap; }
+.delivered-inline { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; color: var(--text-2); font-size: 12px; }
 .card-header-bar { display: flex; align-items: center; gap: 16px; width: 100%; min-width: 0; flex-wrap: wrap; }
 .card-title { flex-shrink: 0; font-weight: 600; font-size: 15px; color: var(--text-1); }
 .customer-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font-size: 13px; font-weight: 400; color: var(--text-2); }
@@ -807,6 +812,6 @@ td.index-col, td.text-cell, td.op-cell { line-height: 34px; }
 .totals { margin-left: auto; }
 .totals strong { color: #d03050; font-size: 16px; }
 .confirm-purchase-check { white-space: nowrap; }
-@media (max-width: 1024px) { .header-grid { grid-template-columns: repeat(4, minmax(120px, 1fr)); } }
+@media (max-width: 1024px) { .header-grid { grid-template-columns: repeat(3, minmax(150px, 1fr)); } }
 @media (max-width: 768px) { .header-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); } .coupon-inline { margin-left: 0; } .remark { flex-basis: 100%; } .totals { margin-left: 0; } }
 </style>

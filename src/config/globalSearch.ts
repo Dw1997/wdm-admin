@@ -358,6 +358,15 @@ const SEARCH_FEATURES: SearchFeatureItem[] = [
     keywords: ['审计', '操作日志', '日志', '登录日志', '操作记录', 'czsj', 'rz'],
     path: '/system/audit-logs',
   },
+  {
+    id: '/system/miniprogram-settings',
+    label: '小程序设置',
+    group: '系统管理',
+    description: '配置全店线上支付总开关与单客户支付权限',
+    keywords: ['小程序', '线上支付', '微信支付', '在线支付', '支付开关', '支付设置', '支付权限', '支付总开关', 'xchsz', 'zfsz'],
+    path: '/system/miniprogram-settings',
+    adminOnly: true,
+  },
 
   // 快捷操作
   {

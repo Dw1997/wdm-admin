@@ -326,7 +326,7 @@ export const creditApplicationApi = {
 }
 
 export const adminCustomerApi = {
-  list: (q: { keyword?: string; status?: string; sales_id?: number; tag_id?: number; wechat_bound?: boolean; credit_source?: string; level_id?: number; audit?: string; page?: number; page_size?: number } = {}) =>
+  list: (q: { keyword?: string; status?: string; sales_id?: number; tag_id?: number; wechat_bound?: boolean; credit_source?: string; level_id?: number; audit?: string; online_pay_enabled?: boolean; page?: number; page_size?: number } = {}) =>
     get<AdminCustomer[]>('/customers', { params: q }),
   create: (payload: CustomerCreatePayload) => post<CustomerResult>('/customers', payload),
   salesOptions: () => get<SalesOption[]>('/customers/sales-options'),

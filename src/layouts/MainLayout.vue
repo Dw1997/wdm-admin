@@ -128,7 +128,7 @@ import { NIcon, NTag } from 'naive-ui'
 import {
   Dashboard, ShoppingCart, Tag, Users, BuildingCommunity,
   ClipboardList, Cash, Settings, Bell, ChevronDown, Power, UserCircle, Lock, Truck,
-  Plus, Package, Tags, UserCheck, Medal, MapPin, TrendingUp, Printer, Coin, Wallet, ShieldCheck, FileSearch, ChartLine, BuildingFactory, ClipboardPlus, ReceiptRefund, FileInvoice, Route, Sun, Moon,
+  Plus, Package, Tags, UserCheck, Medal, MapPin, TrendingUp, Printer, Coin, Wallet, ShieldCheck, FileSearch, ChartLine, BuildingFactory, ClipboardPlus, ReceiptRefund, FileInvoice, Route, Sun, Moon, DeviceMobile,
 } from '@vicons/tabler'
 import { accountApi, globalSearchApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
@@ -174,6 +174,7 @@ const FULL_HEIGHT_ROUTES = new Set([
   'delivery-pool',
   'delivery-places',
   'delivery-freight-lines',
+  'system-miniprogram-settings',
 ])
 
 function renderIcon(icon: any) {
@@ -257,6 +258,7 @@ const menuOptions = computed(() => [
       { label: '角色管理', key: '/system/roles', icon: renderIcon(ShieldCheck) },
       { label: '操作审计', key: '/system/audit-logs', icon: renderIcon(FileSearch) },
       { label: '销售单模板', key: '/system/sales-template', icon: renderIcon(FileInvoice) },
+      { label: '小程序设置', key: '/system/miniprogram-settings', icon: renderIcon(DeviceMobile) },
     ],
   },
 ])

@@ -380,6 +380,12 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/system/SalesTemplatePage.vue'),
         meta: { title: '销售单模板' },
       },
+      {
+        path: 'miniprogram-settings',
+        name: 'system-miniprogram-settings',
+        component: () => import('@/views/system/MiniprogramSettingsPage.vue'),
+        meta: { title: '小程序设置' },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' },

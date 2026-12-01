@@ -181,6 +181,8 @@ export interface AdminCustomer {
   level_code?: string | null
   level_nickname?: string | null
   status: AdminCustomerStatus
+  /** 是否允许在小程序使用微信在线支付；关闭后仅可记账下单（受全店总开关约束） */
+  online_pay_enabled?: boolean
   sales_id?: number | null
   sales_name?: string | null
   /** 归属账号是管理员（自来客） */
@@ -242,6 +244,7 @@ export interface CustomerUpdatePayload {
   contact_phone?: string | null
   phone?: string
   status?: AdminCustomerStatus
+  online_pay_enabled?: boolean
   invite_code?: string | null
   referrer_customer_id?: number | null
   referrer_customer_name?: string | null
@@ -327,6 +330,8 @@ export interface CustomerAuditPayload {
   address?: string
   detail_address?: string
   referrer_customer_id?: number | null
+  /** 通过审核时是否开通小程序微信在线支付（新注册客户默认 true） */
+  online_pay_enabled?: boolean
   reason?: string
 }
 
