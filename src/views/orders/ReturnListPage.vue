@@ -6,6 +6,7 @@ import { customerApi, orderApi, returnApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { ReturnOrder, ReturnStatus, ReturnTerms } from '@/types'
 import { returnDispositionLabels, returnFreightLabels, returnRefundLabels, returnSettlementLabels, returnStatusLabels } from '@/utils/dict'
+import { useWarningNotifier } from '@/utils/warnings'
 import ReturnTermsFields from './ReturnTermsFields.vue'
 import { printReturnOrder, returnTermsPayload, validReturnFreight } from './returnOrderActions'
 
@@ -13,6 +14,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 function allowed(permission: string) {
   return auth.user?.role === 'admin' || Boolean(auth.user?.permissions?.some(p => p === '*' || p === permission))
 }
@@ -144,7 +146,7 @@ async function commit() {
       : await returnApi.confirm(current.id, body, confirmation!.key)
     confirmation = undefined
     message.success(action.value === 'reject' ? '退货单已驳回' : '退货单已确认')
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     detail.value = result.return_order
     action.value = 'view'
     void load(page.value)

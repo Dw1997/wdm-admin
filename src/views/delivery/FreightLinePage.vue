@@ -128,6 +128,7 @@ import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type Selec
 import { deliveryApi, regionApi } from '@/api'
 import type { FreightLine, FreightLinePayload, RegionNode } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
+import { useWarningNotifier } from '@/utils/warnings'
 
 interface StopDraft {
   town_region_id: number
@@ -142,6 +143,7 @@ interface ScheduleDraft {
 }
 
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 const loading = ref(false)
 const saving = ref(false)
@@ -429,7 +431,7 @@ async function save() {
     const result = form.id
       ? await deliveryApi.updateFreightLine(form.id, payload())
       : await deliveryApi.createFreightLine(payload())
-    for (const warning of result.warnings || []) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     if (!result.warnings?.length) message.success('线路已保存')
     formVisible.value = false
     await load()
@@ -454,7 +456,7 @@ function toggleLine(line: FreightLine) {
 
 async function updateStatus(line: FreightLine, isActive: boolean) {
   const result = await deliveryApi.updateFreightLine(line.id, { is_active: isActive })
-  for (const warning of result.warnings || []) message.warning(warning.message)
+  notifyWarnings(result.warnings)
   message.success(isActive ? '已启用' : '已停用')
   await load()
 }

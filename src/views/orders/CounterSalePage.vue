@@ -275,6 +275,7 @@ import { Trash } from '@vicons/tabler'
 import type { SelectOption } from 'naive-ui'
 import { adminCustomerApi, orderApi, priceApi, productApi } from '@/api'
 import { formatDate } from '@/utils/format'
+import { useWarningNotifier } from '@/utils/warnings'
 import type {
   AdminCustomer,
   CustomerAccount,
@@ -327,6 +328,7 @@ interface SuspendedOrder {
 }
 
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 const SUSPEND_KEY = 'wdm_counter_suspend_v1'
 const PAYMENT_LABELS: Record<string, string> = {
@@ -886,7 +888,7 @@ async function submit(withReceipt: boolean) {
   try {
     const res = await orderApi.counterCreate(buildPayload())
     const stockWarnings = res.warnings.filter(w => w.code === 'stock_insufficient')
-    if (stockWarnings.length) message.warning(stockWarnings.map(w => w.message).join('；'))
+    notifyWarnings(stockWarnings)
     if (res.order.over_credit) message.warning('本单超出客户授信额度，已记录超额度标记')
     if (res.order.status === 'pending_approval') {
       message.warning(`已提交审批 ${res.order.order_no}，审批通过后才能打单`)

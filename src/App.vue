@@ -1,7 +1,7 @@
 <template>
   <n-config-provider :theme="app.isDark ? darkTheme : null" :theme-overrides="themeOverrides" :locale="zhCN" :date-locale="dateZhCN">
     <n-loading-bar-provider>
-      <n-message-provider>
+      <n-message-provider :max="4">
         <n-dialog-provider>
           <n-notification-provider>
             <router-view />

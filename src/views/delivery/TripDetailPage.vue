@@ -183,6 +183,7 @@ import dayjs from 'dayjs'
 import { deliveryApi, orderApi, routeTripApi } from '@/api'
 import { CALL_RESULT, ROUTE_TRIP_STATUS } from '@/utils/dict'
 import { confirmAction } from '@/utils/confirm'
+import { useWarningNotifier } from '@/utils/warnings'
 import { formatDate, formatMoney } from '@/utils/format'
 import { actionBar, actionIcon } from '@/components/tableActions'
 import type {
@@ -201,6 +202,7 @@ interface SummaryRow {
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 const tripId = computed(() => Number(route.params.id))
 
@@ -610,7 +612,7 @@ async function saveDeliver() {
       undefined,
       allDeliveredZero.value ? (cancelReason.value.trim() || undefined) : undefined,
     )
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     message.success(result.order?.status === 'cancelled' ? '实送为 0，订单已按整单拒收取消' : '已送达')
     deliverVisible.value = false
     await reloadAll()
@@ -659,7 +661,7 @@ async function saveReschedule() {
       freight_line_id: rescheduleForm.freight_line_id ?? undefined,
       reason: rescheduleForm.reason || undefined,
     })
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     message.success('已处理')
     rescheduleVisible.value = false
     await reloadAll()
@@ -701,7 +703,7 @@ function onDepart() {
       actionLoading.value = true
       try {
         const result = await routeTripApi.depart(trip.value!.id)
-        for (const warning of result.warnings) message.warning(warning.message)
+        notifyWarnings(result.warnings)
         message.success('已出车')
         await reloadAll()
       } catch {

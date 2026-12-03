@@ -354,6 +354,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog, type UploadFileInfo } from 'naive-ui'
 import { productApi, categoryApi, uploadApi, vendorApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import type { Category, PriceImpact, PriceMethod, SkuUpsertPayload, SpuSavePayload } from '@/types'
+import { useWarningNotifier } from '@/utils/warnings'
 
 interface SkuRow {
   id?: number
@@ -375,6 +376,7 @@ interface SkuRow {
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 const saving = ref(false)
 const showDetailPreview = ref(false)
@@ -855,7 +857,7 @@ async function onSave() {
       ? await productApi.updateSpu(editId.value, payload)
       : await productApi.createSpu(payload)
     message.success('已保存')
-    for (const w of result.warnings || []) message.warning(w.message)
+    notifyWarnings(result.warnings)
     const affected = result.affected_customer_prices || []
     if (affected.length) {
       // 消息已发给归属销售和管理员；这里列出来方便当场决定调价还是保持不变

@@ -4,11 +4,13 @@ import { useRouter } from 'vue-router'
 import { customerApi, orderApi, returnApi } from '@/api'
 import type { CounterOrder, CounterOrderItem, OrderListItem, ReturnCreateInput, ReturnDisposition, ReturnPreview, ReturnTerms } from '@/types'
 import { returnDispositionLabels, returnRefundLabels } from '@/utils/dict'
+import { useWarningNotifier } from '@/utils/warnings'
 import ReturnTermsFields from './ReturnTermsFields.vue'
 import { printReturnOrder, returnTermsPayload, validReturnFreight } from './returnOrderActions'
 
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 const customer = ref<number | 'walk-in' | null>(null)
 const customers = ref<{ label: string; value: number }[]>([])
@@ -174,7 +176,7 @@ async function save(body: ReturnCreateInput, withPrint: boolean) {
     const result = await returnApi.create(body, submission.key)
     const saved = result.return_order
     message.success(`已保存 ${saved.return_no}，冲原单 ¥${saved.original_offset_amount}，${returnRefundLabels[saved.refund_method]} ¥${saved.refund_method === 'credit' ? saved.credit_amount : saved.refund_amount}`)
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     if (printPage) {
       try {
         await printReturnOrder(saved, printPage)

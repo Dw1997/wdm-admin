@@ -215,10 +215,12 @@ import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } f
 import { adminCustomerApi, customerTagApi, deliveryApi, levelApi, vendorApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import type { AdminCustomer, CustomerTag, LevelConfig, RecordFreightLine, RegionSelection, SalesOption, Vendor } from '@/types'
 import { useAuthStore } from '@/stores/auth'
+import { useWarningNotifier } from '@/utils/warnings'
 import RegionPicker from '@/components/RegionPicker.vue'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const route = useRoute()
 const auth = useAuthStore()
 const list = ref<AdminCustomer[]>([])
@@ -431,7 +433,7 @@ async function onCreate() {
       default_freight_mode: createForm.default_delivery_mode === 'local' ? 'deduct' : createForm.default_freight_mode,
     })
     message.success('已创建并生效')
-    for (const warning of res.warnings || []) message.warning(warning.message)
+    notifyWarnings(res.warnings)
     createVisible.value = false
     reload()
   } finally { saving.value = false }
@@ -467,7 +469,7 @@ async function onSave() {
       freight_line_id: form.default_delivery_mode === 'local' ? null : form.freight_line_id,
       default_freight_mode: form.default_delivery_mode === 'local' ? 'deduct' : form.default_freight_mode,
     })
-    for (const warning of res.warnings || []) message.warning(warning.message)
+    notifyWarnings(res.warnings)
     message.success('已更新')
     editVisible.value = false
     reload()

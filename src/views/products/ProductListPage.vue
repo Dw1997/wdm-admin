@@ -60,11 +60,13 @@ import { useRouter } from 'vue-router'
 import { NDataTable, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import { productApi, categoryApi } from '@/api'
 import { formatDate } from '@/utils/format'
+import { useWarningNotifier } from '@/utils/warnings'
 import type { ProductSPU, ProductSKU, Category } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const list = ref<ProductSPU[]>([])
 const keyword = ref('')
 const loading = ref(false)
@@ -262,7 +264,7 @@ async function onBatchMiniprogram(isMiniprogram: boolean) {
     })
     const action = isMiniprogram ? '上架' : '下架'
     message.success(`已${action} ${res.updated_spu_count} 个商品（同步${action} ${res.updated_sku_count} 个规格）`)
-    for (const w of res.warnings || []) message.warning(w.message)
+    notifyWarnings(res.warnings)
     checkedRowKeys.value = []
     await reload()
   } finally {

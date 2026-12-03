@@ -69,12 +69,14 @@
 import { computed, onMounted, ref } from 'vue'
 import { fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
 import { allowQtyInput } from '@/utils/quantity'
+import { useWarningNotifier } from '@/utils/warnings'
 import type { OrderListItem, OrderUpdatePayload, ProductSKU, ProductSPU } from '@/types'
 import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{ order: OrderListItem }>()
 const emit = defineEmits<{ cancel: []; saved: [order: OrderListItem] }>()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const auth = useAuthStore()
 const canOverridePrice = computed(() => auth.user?.role === 'admin' || auth.user?.permissions?.includes('order.price_override') || auth.user?.permissions?.includes('*'))
 const sourceLabel = computed(() => ({ route_call: '线路询单', phone_in: '客户来电', miniprogram: '小程序', counter: '门店零售' })[props.order.source])
@@ -207,7 +209,7 @@ async function save() {
   try {
     const result = await orderApi.update(props.order.id, payload)
     message.success('订单已保存')
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     emit('saved', result.order)
   } catch (error: unknown) {
     if (typeof error === 'object' && error !== null && 'response' in error

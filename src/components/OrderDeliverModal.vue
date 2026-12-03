@@ -36,6 +36,7 @@ import { NButton, NInput, useMessage, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { orderApi } from '@/api'
 import { allowQtyInput } from '@/utils/quantity'
+import { useWarningNotifier } from '@/utils/warnings'
 import type { OrderListItem } from '@/types'
 
 interface DeliverRow {
@@ -53,6 +54,7 @@ const emit = defineEmits<{
 }>()
 
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const saving = ref(false)
 const rows = ref<DeliverRow[]>([])
 const deliveredAt = ref<string | null>(null)
@@ -114,7 +116,7 @@ async function save() {
       })),
       at ? at.toISOString() : undefined,
     )
-    for (const warning of result.warnings) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     message.success('已送达')
     emit('update:show', false)
     emit('success', result.order as unknown as OrderListItem)

@@ -178,6 +178,7 @@ import dayjs from 'dayjs'
 import type { InputInst, SelectInst } from 'naive-ui'
 import { adminCustomerApi, couponApi, deliveryApi, fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
 import { allowQtyInput, formatQty } from '@/utils/quantity'
+import { useWarningNotifier } from '@/utils/warnings'
 import type { AdminCustomer, AvailableCoupon, CustomerAccount, FrequentSku, PriceQuoteItem, ProductSKU, ProductSPU, RecordUpcomingTrips, RecordOrderPayload } from '@/types'
 
 type DeliveryMode = 'route' | 'freight' | 'local'
@@ -191,6 +192,7 @@ interface Row {
 }
 
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const route = useRoute()
 const customerId = ref<number | null>(null)
 const customers = ref<AdminCustomer[]>([])
@@ -717,7 +719,7 @@ async function save(next: boolean) {
     const changed = activeRows.value.some(row => result.order.items.some(item => item.sku_id === row.skuId
       && (Number(item.cost_price) !== Number(row.costPrice) || (!row.manual && Number(item.unit_price) !== Number(row.unitPrice)))))
     if (changed) message.warning('保存时成本或报价已变化，请查看订单明细中的最终快照。')
-    for (const warning of result.warnings || []) message.warning(warning.message)
+    notifyWarnings(result.warnings)
     if (next) { rows.value = [blank()]; remark.value = ''; freightCost.value = ''; payAmount.value = ''; deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm'); await changeCustomer(customerId.value) }
   } catch { /* 请求层提示 */ }
   finally { saving.value = false }

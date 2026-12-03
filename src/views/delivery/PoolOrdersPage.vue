@@ -422,6 +422,7 @@ import type { FreightLine, OrderListItem, PrintRecordResult, RegionNode, RouteTr
 import { actionBar, actionIcon } from '@/components/tableActions'
 import { renderCustomerNameCell } from '@/components/customerCell'
 import { printHtml } from '@/utils/print'
+import { useWarningNotifier, type WarningLike } from '@/utils/warnings'
 import { renderSalesNotes, type SalesPaper } from '@/views/orders/printTemplates'
 
 type QuickKey = 'all' | 'freight' | 'route' | 'local' | 'pickup' | 'pool'
@@ -432,6 +433,7 @@ const DEFAULT_STATUS_FILTER: StatusFilterValue = 'pending,delivering'
 const route = useRoute()
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 
 const loading = ref(false)
@@ -829,7 +831,7 @@ async function submitDispatch() {
       depart_time: target === 'freight' ? dispatchForm.depart_time ?? undefined : undefined,
       freight_mode: target === 'freight' ? dispatchForm.freight_mode ?? undefined : undefined,
     })
-    for (const w of res.warnings || []) message.warning(w.message)
+    notifyWarnings(res.warnings)
     savedText.value = `已更新 ${res.updated_count} 张订单的配送方式`
     dispatchVisible.value = false
     await load()
@@ -880,7 +882,7 @@ async function submitHandover() {
       })),
       total_freight: handoverTotalFreight.value !== null ? String(handoverTotalFreight.value) : null,
     })
-    for (const w of res.warnings || []) message.warning(w.message)
+    notifyWarnings(res.warnings)
     savedText.value = `已完成 ${res.handed_over_count} 张物流订单的交车`
     handoverVisible.value = false
     await load()
@@ -926,8 +928,8 @@ function skippedSummary(skipped: SkippedItem[]) {
     .join('；')
 }
 
-function reportBatchResult(verb: string, successCount: number, skipped: SkippedItem[], warnings: { message: string }[]) {
-  for (const w of warnings || []) message.warning(w.message)
+function reportBatchResult(verb: string, successCount: number, skipped: SkippedItem[], warnings: WarningLike[]) {
+  notifyWarnings(warnings)
   if (!skipped.length) {
     savedText.value = `成功${verb} ${successCount} 张订单`
     return
