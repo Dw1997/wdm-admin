@@ -611,7 +611,9 @@ onMounted(loadAll)
 </script>
 
 <style scoped>
-.cost-center { display: flex; flex-direction: column; gap: 12px; }
+.cost-center { display: flex; flex-direction: column; gap: 14px; }
+.cost-center :deep(.n-spin-content) { display: flex; flex-direction: column; gap: 14px; }
+.cost-center .card-section { margin-bottom: 0; }
 .cost-center .page-header {
   position: sticky;
   top: 0;
@@ -645,7 +647,7 @@ onMounted(loadAll)
 .delta.bad { background: rgba(220, 38, 38, 0.1); color: var(--danger); }
 .delta.flat { background: var(--bg-hover); color: var(--text-3); }
 
-.grid-2 { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
 .grid-2 .card-section { display: flex; flex-direction: column; }
 .sec-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
 .sec-head h3 { font-size: 15px; font-weight: 600; margin: 0; }
@@ -654,8 +656,8 @@ onMounted(loadAll)
 
 .breakdown { display: flex; flex-direction: column; }
 .breakdown .row {
-  display: grid; grid-template-columns: 88px minmax(0, 1fr) 124px;
-  align-items: center; gap: 12px; padding: 6px 4px; font-size: 13px; border-radius: 6px;
+  display: grid; grid-template-columns: 76px minmax(0, 1fr) 104px;
+  align-items: center; gap: 12px; padding: 7px 8px; font-size: 13px; border-radius: 6px;
 }
 .breakdown .row .name { color: var(--text-2); }
 .breakdown .bar { height: 8px; border-radius: 5px; background: var(--bg-hover); overflow: hidden; }
@@ -668,12 +670,12 @@ onMounted(loadAll)
 .breakdown .amt.neg { color: var(--text-3); font-weight: 500; }
 .breakdown .row.divider { border-top: 1px dashed var(--border); border-radius: 0; margin-top: 4px; padding-top: 10px; }
 .breakdown .row.strong .name { color: var(--text-1); font-weight: 600; }
-.breakdown .row.final { background: rgba(22, 163, 74, 0.07); }
+.breakdown .row.final { background: rgba(22, 163, 74, 0.07); border-radius: 6px; padding: 8px 8px; margin-top: 6px; border-top: none; }
 .breakdown .row.final .name { color: var(--text-1); font-weight: 700; }
 .breakdown .row.final .amt { color: var(--success); font-size: 15px; }
 .breakdown .row.final .amt.loss { color: var(--danger); }
-.foot { font-size: 11px; color: var(--text-3); line-height: 1.65; margin: 10px 0 0; }
-.chart { height: 236px; }
+.foot { font-size: 11px; color: var(--text-3); line-height: 1.65; margin: auto 0 0; padding-top: 12px; }
+.chart { flex: 1; min-height: 236px; }
 
 .dist { padding: 10px 12px; background: var(--bg-subtle); border-radius: 8px; margin-bottom: 4px; }
 .dist-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--bg-hover); gap: 2px; }

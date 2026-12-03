@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h2 class="page-title">客户账期</h2>
-        <p class="sub">谁欠多少、欠了多久、还有哪几张单没平。点「平账」把钱平到具体账单上。</p>
+        <p class="sub">谁欠多少、欠了多久、还有哪几张单没平。点「核账」把钱平到具体账单上。</p>
       </div>
       <div class="header-right">
         <n-button size="small" :loading="loading" @click="loadAll">刷新</n-button>
@@ -278,7 +278,7 @@ const columns: DataTableColumns<AccountRow> = [
               goSettle(r.customer_id)
             },
           },
-          { default: () => '平账' },
+          { default: () => '核账' },
         ),
         h(
           NButton,
