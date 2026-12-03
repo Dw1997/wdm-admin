@@ -298,7 +298,10 @@
             >
               <span class="rank-idx" :class="rankClass(i)">{{ i + 1 }}</span>
               <span class="rank-name" :title="r.name">{{ r.name }}</span>
-              <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
+              <span class="rank-meta">
+                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
+                <span class="rank-sub">{{ r.orderCount }}单 · {{ r.customerCount }}客</span>
+              </span>
               <span class="rank-bar"><b :style="{ width: r.pct + '%' }" /></span>
             </li>
             <li v-if="!salesRows.length" class="rank-empty">暂无数据</li>
@@ -343,7 +346,10 @@
             >
               <span class="rank-idx" :class="rankClass(i)">{{ i + 1 }}</span>
               <span class="rank-name" :title="r.name">{{ r.name }}</span>
-              <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
+              <span class="rank-meta">
+                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
+                <span class="rank-sub">{{ r.orderCount }}单</span>
+              </span>
               <span class="rank-bar"><b :style="{ width: r.pct + '%' }" /></span>
             </li>
             <li v-if="!customerRows.length" class="rank-empty">暂无数据</li>
@@ -550,9 +556,14 @@ function todoDesc(t: DashboardTodo): string {
 }
 
 // ---------- 排行 ----------
-function toRows<T>(list: T[], id: (x: T) => number, name: (x: T) => string, amount: (x: T) => string) {
+function toRows<T, E extends object = {}>(
+  list: T[], id: (x: T) => number, name: (x: T) => string, amount: (x: T) => string, extra?: (x: T) => E,
+) {
   const max = Math.max(...list.map((x) => Number(amount(x))), 0)
-  return list.map((x) => ({ id: id(x), name: name(x), amount: amount(x), pct: max > 0 ? (Number(amount(x)) / max) * 100 : 0 }))
+  return list.map((x) => ({
+    id: id(x), name: name(x), amount: amount(x), pct: max > 0 ? (Number(amount(x)) / max) * 100 : 0,
+    ...(extra ? extra(x) : ({} as E)),
+  }))
 }
 function rankClass(i: number): string {
   if (i === 0) return 'top-1'
@@ -561,8 +572,14 @@ function rankClass(i: number): string {
   return ''
 }
 const productRows = computed(() => toRows(products.value, (x) => x.spu_id, (x) => x.spu_name, (x) => x.amount))
-const customerRows = computed(() => toRows(customers.value, (x) => x.customer_id, (x) => x.customer_name, (x) => x.amount))
-const salesRows = computed(() => toRows(salesTop.value, (x) => x.sales_id, (x) => x.sales_name, (x) => x.amount))
+const customerRows = computed(() => toRows(
+  customers.value, (x) => x.customer_id, (x) => x.customer_name, (x) => x.amount,
+  (x) => ({ orderCount: x.order_count }),
+))
+const salesRows = computed(() => toRows(
+  salesTop.value, (x) => x.sales_id, (x) => x.sales_name, (x) => x.amount,
+  (x) => ({ orderCount: x.order_count, customerCount: x.customer_count }),
+))
 
 // ---------- 趋势图（适配明暗模式） ----------
 const trendOption = computed(() => {
@@ -857,6 +874,8 @@ function go(path: string, query?: Record<string, string>) {
 .rank-idx.top-2 { background: rgba(100, 116, 139, 0.18); color: #475569; }
 .rank-idx.top-3 { background: rgba(234, 88, 12, 0.15); color: #c2410c; }
 .rank-name { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-variant-numeric: tabular-nums; }
+.rank-sub { font-size: 11px; line-height: 1.2; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank-amt { font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rank-bar { grid-column: 2 / 4; height: 5px; border-radius: 99px; background: var(--bg-subtle); overflow: hidden; }
 .rank-bar b { display: block; height: 100%; border-radius: 99px; background: var(--primary); opacity: 0.85; }
