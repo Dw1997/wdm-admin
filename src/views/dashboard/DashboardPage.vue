@@ -299,8 +299,8 @@
               <span class="rank-idx" :class="rankClass(i)">{{ i + 1 }}</span>
               <span class="rank-name" :title="r.name">{{ r.name }}</span>
               <span class="rank-meta">
-                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
                 <span class="rank-sub">{{ r.orderCount }}单 · {{ r.customerCount }}客</span>
+                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
               </span>
               <span class="rank-bar"><b :style="{ width: r.pct + '%' }" /></span>
             </li>
@@ -347,8 +347,8 @@
               <span class="rank-idx" :class="rankClass(i)">{{ i + 1 }}</span>
               <span class="rank-name" :title="r.name">{{ r.name }}</span>
               <span class="rank-meta">
-                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
                 <span class="rank-sub">{{ r.orderCount }}单</span>
+                <span class="rank-amt">{{ formatYuan(r.amount) }}</span>
               </span>
               <span class="rank-bar"><b :style="{ width: r.pct + '%' }" /></span>
             </li>
@@ -874,7 +874,7 @@ function go(path: string, query?: Record<string, string>) {
 .rank-idx.top-2 { background: rgba(100, 116, 139, 0.18); color: #475569; }
 .rank-idx.top-3 { background: rgba(234, 88, 12, 0.15); color: #c2410c; }
 .rank-name { color: var(--text-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rank-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-variant-numeric: tabular-nums; }
+.rank-meta { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank-sub { font-size: 11px; line-height: 1.2; color: var(--text-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .rank-amt { font-weight: 600; color: var(--text-1); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rank-bar { grid-column: 2 / 4; height: 5px; border-radius: 99px; background: var(--bg-subtle); overflow: hidden; }
