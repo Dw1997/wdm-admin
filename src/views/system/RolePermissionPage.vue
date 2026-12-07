@@ -17,10 +17,10 @@
       </n-tab-pane>
     </n-tabs>
 
-    <n-modal v-model:show="roleModalVisible" :title="roleForm.id ? '编辑角色' : '新建角色'" preset="card" style="width: 720px">
+    <n-modal v-model:show="roleModalVisible" :title="roleForm.id ? '编辑角色' : '新建角色'" preset="card" style="width: 720px; max-height: 90vh" content-style="overflow-y: auto">
       <n-form :model="roleForm" label-placement="left" label-width="100">
-        <n-form-item label="角色名称"><n-input v-model:value="roleForm.name" /></n-form-item>
-        <n-form-item label="角色编码"><n-input v-model:value="roleForm.code" placeholder="如 sales_manager" :disabled="!!roleForm.id" /></n-form-item>
+        <n-form-item label="角色名称" required><n-input v-model:value="roleForm.name" /></n-form-item>
+        <n-form-item label="角色编码" required><n-input v-model:value="roleForm.code" placeholder="如 sales_manager" :disabled="!!roleForm.id" /></n-form-item>
         <n-form-item label="排序"><n-input-number v-model:value="roleForm.sort_order" :min="0" /></n-form-item>
         <n-form-item label="登录端">
           <n-radio-group v-model:value="roleForm.platform">
@@ -55,8 +55,8 @@
     <n-modal v-model:show="permissionModalVisible" :title="permissionForm.id ? '编辑功能' : '新建功能'" preset="card" style="width: 520px">
       <n-form :model="permissionForm" label-placement="left" label-width="100">
         <n-form-item v-if="permissionForm.parent_name" label="父功能"><n-tag>{{ permissionForm.parent_name }}</n-tag></n-form-item>
-        <n-form-item label="功能名称"><n-input v-model:value="permissionForm.name" /></n-form-item>
-        <n-form-item label="功能编码"><n-input v-model:value="permissionForm.code" placeholder="如 product:create" /></n-form-item>
+        <n-form-item label="功能名称" required><n-input v-model:value="permissionForm.name" /></n-form-item>
+        <n-form-item label="功能编码" required><n-input v-model:value="permissionForm.code" placeholder="如 product:create" /></n-form-item>
         <n-form-item label="功能类型">
           <n-radio-group v-model:value="permissionForm.type">
             <n-radio-button value="module">模块</n-radio-button>
@@ -161,12 +161,14 @@ function openRoleEdit(r: RoleConfig) {
 }
 
 async function onRoleSave() {
+  if (!roleForm.name?.trim()) return message.warning('请输入角色名称')
+  if (!roleForm.code?.trim()) return message.warning('请输入角色编码')
   roleSaving.value = true
   try {
-    const base = { name: roleForm.name, description: roleForm.description, sort_order: roleForm.sort_order || 0, platform: roleForm.platform || 'web', is_active: roleForm.is_active }
+    const base = { name: roleForm.name.trim(), description: roleForm.description, sort_order: roleForm.sort_order || 0, platform: roleForm.platform || 'web', is_active: roleForm.is_active }
     const feature_ids = (roleForm.feature_ids || []).map(Number)
     if (roleForm.id) { await roleApi.update(roleForm.id, { ...base, feature_ids }); message.success('已更新') }
-    else { await roleApi.create({ ...base, code: roleForm.code, feature_ids }); message.success('已创建') }
+    else { await roleApi.create({ ...base, code: roleForm.code.trim(), feature_ids }); message.success('已创建') }
     roleModalVisible.value = false
     reloadRoles()
   } finally { roleSaving.value = false }
@@ -212,11 +214,13 @@ function openPermissionEdit(node: FeatureNode) {
 }
 
 async function onPermissionSave() {
+  if (!permissionForm.name?.trim()) return message.warning('请输入功能名称')
+  if (!permissionForm.code?.trim()) return message.warning('请输入功能编码')
   permissionSaving.value = true
   try {
     const payload = {
-      name: permissionForm.name,
-      code: permissionForm.code,
+      name: permissionForm.name.trim(),
+      code: permissionForm.code.trim(),
       type: permissionForm.type,
       parent_id: permissionForm.parent_id,
       sort_order: permissionForm.sort_order,
@@ -260,7 +264,7 @@ onMounted(() => { reloadRoles(); loadPermissions() })
 
 <style scoped>
 .permission-tree-box {
-  max-height: 480px;
+  max-height: 280px;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 6px;

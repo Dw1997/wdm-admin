@@ -28,6 +28,7 @@ export const PAYMENT_METHOD: Record<PaymentMethod, string> = {
   alipay: '支付宝',
   cash: '现金',
   bank: '对公转账',
+  other: '其他',
 }
 
 export const CUSTOMER_STATUS: Record<CustomerStatus, { label: string; type: 'primary' | 'success' | 'warning' | 'info' | 'danger' }> = {
@@ -86,7 +87,7 @@ export const DASHBOARD_TODO: Record<DashboardTodoCode, { label: string; to: stri
   pending_customers: { label: '待审核客户', to: '/customers/audit', toLabel: '客户审核' },
   pending_returns: { label: '待确认退货单', to: '/order-center/refund', toLabel: '退货单' },
   credit_applications: { label: '待审批调额申请', to: '/finance/credit', toLabel: '客户账期' },
-  negative_stock: { label: '负库存商品', to: '/inventory/stock', toLabel: '库存查询' },
+  negative_stock: { label: '负库存商品', to: '/inventory/stocks', toLabel: '库存查询' },
   no_upcoming_trip: { label: '近期未安排出车', to: '/delivery/trips', toLabel: '安排出车' },
 }
 

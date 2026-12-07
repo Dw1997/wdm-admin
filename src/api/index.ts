@@ -183,7 +183,7 @@ export const authApi = {
 
 // Products — SPU / SKU (backend /spus, /skus)
 // Backend may return a PageResult envelope or a bare array for /spus and /skus — normalize to arrays.
-const toItems = <T>(v: T[] | PageResult<T>): T[] => (Array.isArray(v) ? v : v.items)
+const toItems = <T>(v: T[] | PageResult<T>): T[] => (Array.isArray(v) ? v : (v?.items ?? []))
 
 // 统一分页规范：所有列表请求固定 page_size=20（与后端默认一致）；
 // 主列表用服务端分页，下拉选项/批量汇总等需要全量的场景用 fetchAllPages 逐页拉取

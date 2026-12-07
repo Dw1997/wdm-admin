@@ -385,7 +385,7 @@ onMounted(async () => {
   box-shadow: var(--shadow-card);
   padding: 12px 14px;
 }
-.kpi.main { background: linear-gradient(180deg, #f7f8ff, #fff); border-color: #d9dcff; }
+.kpi.main { background: var(--primary-soft); border-color: var(--primary-border); }
 .kpi .k { font-size: 12px; color: var(--text-3); }
 .kpi .v { font-size: 22px; font-weight: 700; margin-top: 6px; }
 .kpi .v.red { color: var(--danger); }
@@ -397,7 +397,7 @@ onMounted(async () => {
   margin-right: 4px;
   font-weight: 600;
 }
-.delta.bad { background: #fdecec; color: #c33a3a; }
+.delta.bad { background: var(--danger-soft); color: var(--danger); }
 
 .buckets {
   display: flex;
@@ -416,9 +416,9 @@ onMounted(async () => {
   cursor: pointer;
 }
 .bk:hover { border-color: var(--primary, #4f46e5); color: var(--primary, #4f46e5); }
-.bk.on { background: #eef0ff; border-color: #c7cdf7; color: #4f46e5; }
+.bk.on { background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); }
 .bk b { font-weight: 600; color: var(--text-1); }
-.bk.on b { color: #4f46e5; }
+.bk.on b { color: var(--primary); }
 .bk.danger b { color: var(--danger); }
 .bk-hint { font-size: 11px; color: var(--text-3); margin-left: 2px; }
 
@@ -430,8 +430,8 @@ onMounted(async () => {
 :deep(.prepaid) { color: var(--success); }
 :deep(.pend) { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 :deep(.flag) {
-  background: #fff3e8;
-  color: #b8641a;
+  background: var(--warning-soft);
+  color: var(--warning);
   border-radius: 4px;
   padding: 0 5px;
   font-size: 10px;

@@ -25,7 +25,7 @@
             placeholder="不选择则为一级分类"
           />
         </n-form-item>
-        <n-form-item label="分类名称"><n-input v-model:value="form.name" /></n-form-item>
+        <n-form-item label="分类名称" required><n-input v-model:value="form.name" /></n-form-item>
         <n-form-item label="图标（400×400）">
           <n-upload
             v-model:file-list="iconFileList"
@@ -141,9 +141,13 @@ function onIconRemove(options: any) {
   iconFileList.value = []
 }
 async function onSave() {
+  if (!form.name.trim()) {
+    message.warning('请输入分类名称')
+    return
+  }
   saving.value = true
   try {
-    const payload = { name: form.name, parent_id: form.parent_id || null, sort_order: form.sort_order || 0, icon: form.icon || '', description: form.description || '', is_active: form.is_active }
+    const payload = { name: form.name.trim(), parent_id: form.parent_id || null, sort_order: form.sort_order || 0, icon: form.icon || '', description: form.description || '', is_active: form.is_active }
     if (form.id) { await categoryApi.update(form.id, payload); message.success('已更新') }
     else { await categoryApi.create(payload); message.success('已创建') }
     editVisible.value = false; loadTree()

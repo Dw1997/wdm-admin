@@ -417,6 +417,7 @@ import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, deliveryApi, orderApi, regionApi, routeTripApi, systemSettingApi } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import { DELIVERY_MODE, FREIGHT_MODE, ORDER_SOURCE } from '@/utils/dict'
 import type { FreightLine, OrderListItem, PrintRecordResult, RegionNode, RouteTrip, SalesNote, SalesNoteDocType } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
@@ -787,12 +788,13 @@ function openDispatchModal(
 }
 
 function confirmQuickBatch(ids: number[], target: 'local' | 'pickup', label: string) {
-  dialog.info({
+  confirmAction(dialog, {
+    type: 'info',
     title: `批量设为${label}`,
     content: `确认将已选中的 ${ids.length} 张待送货订单全部设置为「${label}」？`,
-    positiveText: '确认',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '确认',
+    cancelText: '取消',
+    onConfirm: async () => {
       saving.value = true
       try {
         const res = await orderApi.batchReschedule({ order_ids: ids, target })

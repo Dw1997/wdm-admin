@@ -3,7 +3,7 @@
     <n-loading-bar-provider>
       <n-message-provider :max="4">
         <n-dialog-provider>
-          <n-notification-provider>
+          <n-notification-provider placement="top-right" :max="3">
             <router-view />
           </n-notification-provider>
         </n-dialog-provider>
@@ -28,6 +28,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
   const primary = dark ? '#818cf8' : '#4f46e5'
   const soft = dark ? 'rgba(129,140,248,0.16)' : 'rgba(79,70,229,0.10)'
   const card = dark ? '#181b24' : '#ffffff'
+  const modal = dark ? '#1f2430' : '#ffffff'
   const page = dark ? '#0f1117' : '#f5f6fa'
   const subtle = dark ? '#1e222d' : '#f8f9fc'
   const border = dark ? '#2a2f3d' : '#e8eaf0'
@@ -39,6 +40,8 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
       primaryColorHover: dark ? '#a5b4fc' : '#6366f1',
       primaryColorPressed: dark ? '#6366f1' : '#4338ca',
       primaryColorSuppl: primary,
+      modalColor: modal,
+      popoverColor: modal,
       borderRadius: '8px',
       borderRadiusSmall: '6px',
       fontFamily: "-apple-system, BlinkMacSystemFont, 'Inter', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', Roboto, sans-serif",
@@ -54,7 +57,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => {
     Card: {
       borderRadius: '10px',
       color: card,
-      colorModal: card,
+      colorModal: modal,
       colorPopover: card,
       colorEmbedded: subtle,
       textColor: text,

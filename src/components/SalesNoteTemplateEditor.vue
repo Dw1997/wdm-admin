@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
   max-height: 76vh;
   overflow: auto;
   padding: 20px;
-  background: #e9eef5;
+  background: var(--bg-subtle);
   border: 1px solid var(--border, #d8dee9);
   border-radius: 8px;
   display: flex;
@@ -1078,8 +1078,9 @@ onBeforeUnmount(() => {
   background: var(--bg-subtle, #f8fafc);
 }
 .layer-row.active {
-  background: #eff6ff;
-  border-color: #93c5fd;
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--text-1);
 }
 .layer-row-name {
   flex: 1;

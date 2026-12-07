@@ -121,6 +121,7 @@
               :row-key="(r: CommissionRow) => r.order_id"
               :checked-row-keys="selected"
               :pagination="pagination"
+              :scroll-x="1380"
               @update:checked-row-keys="onSelect"
             />
             <div v-if="rows.length" class="table-foot">
@@ -574,7 +575,7 @@ const detailColumns = computed<DataTableColumns<CommissionRow>>(() => [
         { default: () => r.order_no },
       ),
   },
-  { title: '客户', key: 'customer_name', ellipsis: { tooltip: true } },
+  { title: '客户', key: 'customer_name', minWidth: 140, ellipsis: { tooltip: true } },
   { title: '销售', key: 'sales_name', width: 100, render: (r) => r.sales_name || '—' },
   { title: '下单日期', key: 'order_date', width: 110 },
   {
@@ -1057,24 +1058,24 @@ onMounted(loadAll)
   color: var(--text-3);
 }
 .kpi.action {
-  border-color: #e5e8ff;
-  background: linear-gradient(180deg, #f7f8ff, #fff);
+  border-color: var(--primary-border);
+  background: var(--primary-soft);
 }
 .kpi.action .v {
   color: var(--primary);
 }
 .kpi.warn {
-  border-color: #ffe7cc;
-  background: linear-gradient(180deg, #fffbf5, #fff);
+  border-color: var(--warning-border);
+  background: var(--warning-soft);
 }
 .kpi.warn .k {
-  color: #b45309;
+  color: var(--warning);
 }
 .kpi.warn .v {
-  color: #d46b08;
+  color: var(--warning);
 }
 .kpi.muted .v {
-  color: #8a91a1;
+  color: var(--text-3);
 }
 .dot {
   width: 6px;
@@ -1123,10 +1124,10 @@ onMounted(loadAll)
   color: var(--primary);
 }
 :deep(.mut) {
-  color: #b9bec9;
+  color: var(--text-3);
 }
 :deep(.claw) {
-  color: #d46b08;
+  color: var(--warning);
   font-weight: 600;
 }
 :deep(.net-cell),
@@ -1143,7 +1144,7 @@ onMounted(loadAll)
 :deep(.status-cell em) {
   font-style: normal;
   font-size: 10.5px;
-  color: #d46b08;
+  color: var(--warning);
 }
 :deep(.mono) {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -1164,8 +1165,8 @@ onMounted(loadAll)
 }
 :deep(.sales-cell .no-rate) {
   font-size: 11px;
-  color: #d03050;
-  background: #fff1f2;
+  color: var(--danger);
+  background: var(--danger-soft);
   border-radius: 4px;
   padding: 1px 6px;
 }
@@ -1174,7 +1175,7 @@ onMounted(loadAll)
   color: var(--text-3);
 }
 :deep(.active-row td) {
-  background: #f5f6ff !important;
+  background: var(--primary-soft) !important;
 }
 :deep(.settled-cell) {
   display: flex;
@@ -1199,7 +1200,7 @@ onMounted(loadAll)
 }
 .settle-sub .warn {
   margin-left: 8px;
-  color: #d46b08;
+  color: var(--warning);
 }
 .settle-groups {
   max-height: 300px;
@@ -1214,7 +1215,7 @@ onMounted(loadAll)
   display: flex;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #fafbff;
+  background: var(--bg-subtle);
   font-size: 12.5px;
 }
 .group-head .who {
@@ -1228,7 +1229,7 @@ onMounted(loadAll)
 .group-head .deduct {
   margin-right: 10px;
   font-size: 11.5px;
-  color: #d46b08;
+  color: var(--warning);
 }
 .group-row {
   display: grid;
@@ -1252,7 +1253,7 @@ onMounted(loadAll)
 .settle-total {
   margin-top: 12px;
   padding: 8px 12px;
-  background: #f7f8ff;
+  background: var(--primary-soft);
   border-radius: 8px;
 }
 .settle-total .line {
@@ -1268,10 +1269,10 @@ onMounted(loadAll)
   color: var(--text-1, #1f2430);
 }
 .settle-total .line.deduct b {
-  color: #d46b08;
+  color: var(--warning);
 }
 .settle-total .line.net {
-  border-top: 1px dashed #dfe3f0;
+  border-top: 1px dashed var(--border);
   margin-top: 4px;
   padding-top: 7px;
   color: var(--text-1, #1f2430);
@@ -1284,8 +1285,8 @@ onMounted(loadAll)
 .cost-hint {
   margin-top: 8px;
   font-size: 12px;
-  color: #be185d;
-  background: #fdf2f8;
+  color: var(--danger);
+  background: var(--danger-soft);
   border-radius: 6px;
   padding: 8px 10px;
   line-height: 1.6;
@@ -1320,24 +1321,24 @@ onMounted(loadAll)
 }
 .detail-meta .deduct-note {
   font-size: 11.5px;
-  color: #d46b08;
+  color: var(--warning);
 }
 .detail-row .kind-tag {
   margin-left: 4px;
   padding: 0 4px;
   font-style: normal;
   font-size: 10px;
-  color: #d46b08;
-  background: #fff7ed;
+  color: var(--warning);
+  background: var(--warning-soft);
   border-radius: 3px;
 }
 .detail-row.deduct-row .cust,
 .detail-row.deduct-row .date,
 .detail-row.deduct-row .base {
-  color: #b9bec9;
+  color: var(--text-3);
 }
 .detail-row.deduct-row .amt {
-  color: #d46b08;
+  color: var(--warning);
   font-weight: 600;
 }
 .help-body p {

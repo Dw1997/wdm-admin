@@ -274,6 +274,7 @@ import { useDialog, useMessage } from 'naive-ui'
 import { Trash } from '@vicons/tabler'
 import type { SelectOption } from 'naive-ui'
 import { adminCustomerApi, orderApi, priceApi, productApi } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import { formatDate } from '@/utils/format'
 import { useWarningNotifier } from '@/utils/warnings'
 import type {
@@ -325,6 +326,10 @@ interface SuspendedOrder {
   customerName: string
   totalText: string
   rows: SuspendedRow[]
+  /** 抹零金额；旧缓存可能缺省 */
+  rounding?: string
+  /** 订单备注；旧缓存可能缺省 */
+  remark?: string
 }
 
 const message = useMessage()
@@ -720,18 +725,18 @@ function onPriceBlur(row: SaleRow) {
     row.manual = true
     return
   }
-  dialog.warning({
+  confirmAction(dialog, {
     title: '手动改价',
     content: `将「${row.spuName} ${row.skuName}」售价由 ${money(quoted)} 改为 ${money(cents)}？\n手动改价会写审计日志，且不能低于最低售价。`,
-    positiveText: '确认改价',
-    negativeText: '取消',
+    confirmText: '确认改价',
+    cancelText: '取消',
     maskClosable: false,
     closeOnEsc: false,
-    onPositiveClick: () => {
+    onConfirm: () => {
       row.unitPrice = (cents / 100).toFixed(2)
       row.manual = true
     },
-    onNegativeClick: () => {
+    onCancel: () => {
       row.unitPrice = row.quotedPrice
       row.manual = false
     },
@@ -1092,6 +1097,8 @@ function suspendCurrent() {
       unitPrice: r.unitPrice,
       manual: r.manual,
     })),
+    rounding: rounding.value,
+    remark: remark.value,
   })
   persistSuspended()
   suspendVisible.value = false
@@ -1144,8 +1151,9 @@ async function restoreSuspended(item: SuspendedOrder) {
   persistSuspended()
   suspendVisible.value = false
   paymentMethod.value = 'wechat'
-  rounding.value = '0.00'
+  rounding.value = item.rounding ?? '0.00'
   received.value = ''
+  remark.value = item.remark ?? ''
   await nextTick()
   await quoteAll()
   if (customerId.value) void loadAccount(customerId.value)

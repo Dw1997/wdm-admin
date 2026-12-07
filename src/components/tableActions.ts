@@ -89,10 +89,10 @@ export function actionIcon(opts: ActionIconOptions): VNodeChild {
       },
     )
 
-  const withTooltip = (trigger: VNodeChild) =>
+  const withTooltip = (trigger: VNodeChild, placement: 'top' | 'bottom') =>
     h(
       NTooltip,
-      { placement: 'top', delay: 150 },
+      { placement, delay: 150 },
       {
         trigger: () => trigger,
         default: () => label,
@@ -100,17 +100,18 @@ export function actionIcon(opts: ActionIconOptions): VNodeChild {
     )
 
   if (opts.confirm && !opts.disabled) {
+    // Popconfirm 从上方弹出，tooltip 改到下方避免遮挡确认按钮
     return h(
       NPopconfirm,
       { onPositiveClick: () => opts.onClick() },
       {
         default: () => opts.confirm,
-        trigger: () => withTooltip(renderBtn(false)),
+        trigger: () => withTooltip(renderBtn(false), 'bottom'),
       },
     )
   }
 
-  return withTooltip(renderBtn(true))
+  return withTooltip(renderBtn(true), 'top')
 }
 
 export interface ActionBarOptions {

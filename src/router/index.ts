@@ -100,12 +100,6 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/suppliers/VendorListPage.vue'),
         meta: { title: '供应商管理' },
       },
-      {
-        path: 'transactions',
-        name: 'suppliers-transactions',
-        component: () => import('@/views/suppliers/VendorTransactionsPage.vue'),
-        meta: { title: '供应商往来' },
-      },
     ],
   },
   {
@@ -347,6 +341,13 @@ const routes: RouteRecordRaw[] = [
         name: 'finance-cost-center',
         component: () => import('@/views/finance/CostCenterPage.vue'),
         meta: { title: '成本中心' },
+      },
+      {
+        // 挂在财务结算下以修正面包屑，URL 保持不变
+        path: '/suppliers/transactions',
+        name: 'suppliers-transactions',
+        component: () => import('@/views/suppliers/VendorTransactionsPage.vue'),
+        meta: { title: '供应商往来' },
       },
     ],
   },

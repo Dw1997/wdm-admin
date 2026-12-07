@@ -461,7 +461,7 @@ export type OrderStatus =
   | 'completed'
   | 'cancelled'
 
-export type PaymentMethod = 'online' | 'credit' | 'wechat' | 'alipay' | 'cash' | 'bank'
+export type PaymentMethod = 'online' | 'credit' | 'wechat' | 'alipay' | 'cash' | 'bank' | 'other'
 
 export interface OrderItem {
   product_id: number

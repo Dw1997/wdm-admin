@@ -19,8 +19,8 @@
     </div>
 
     <n-modal v-model:show="editVisible" :title="form.id ? '编辑标签' : '新建标签'" preset="card" style="width: 500px">
-      <n-form :model="form" label-placement="left" label-width="105">
-        <n-form-item label="标签名称" required>
+      <n-form ref="formRef" :model="form" :rules="rules" label-placement="left" label-width="105">
+        <n-form-item label="标签名称" path="name" required>
           <n-input v-model:value="form.name" placeholder="如：批发商、店铺餐饮、食堂" @keyup.enter="onSave" />
         </n-form-item>
         <n-form-item label="适用等级价格">
@@ -53,7 +53,7 @@ import { h, ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   NButton, NTag, NSwitch, NPopconfirm, useMessage,
-  type DataTableColumns, type SelectOption,
+  type DataTableColumns, type SelectOption, type FormInst, type FormRules,
 } from 'naive-ui'
 import { customerTagApi, levelApi } from '@/api'
 import { formatDate } from '@/utils/format'
@@ -82,6 +82,11 @@ const form = reactive<{
   sort_order: 0,
   is_active: true,
 })
+
+const formRef = ref<FormInst | null>(null)
+const rules: FormRules = {
+  name: { required: true, message: '请输入标签名称', trigger: ['input', 'blur'] },
+}
 
 const levelMap = computed(() => new Map(levels.value.map((lv) => [lv.id, lv])))
 const defaultRetailLevel = computed(() => levels.value.find((lv) => lv.level_id === 'default_retail') || null)
@@ -217,6 +222,11 @@ function openEdit(row: CustomerTag) {
 }
 
 async function onSave() {
+  try {
+    await formRef.value?.validate()
+  } catch {
+    return
+  }
   const name = form.name.trim()
   if (!name) {
     message.warning('请输入标签名称')

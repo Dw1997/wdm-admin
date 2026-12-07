@@ -43,7 +43,7 @@
                   type="daterange"
                   size="small"
                   clearable
-                  style="width: 230px"
+                  style="width: 260px"
                   @update:value="onCustomRange"
                 />
               </div>
@@ -125,7 +125,7 @@
                 v-model:value="paper"
                 :options="paperOptions"
                 size="small"
-                style="width: 140px"
+                style="width: 168px"
               />
               <n-button size="small" :loading="loading" @click="loadOrders">刷新</n-button>
             </div>
@@ -138,7 +138,7 @@
             :row-key="(row: OrderListItem) => row.id"
             :checked-row-keys="checkedKeys"
             size="small"
-            :scroll-x="1080"
+            :scroll-x="1180"
             @update:checked-row-keys="onCheckedChange"
           />
           <div class="pagination-bar">

@@ -145,6 +145,7 @@
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, regionApi, routeTripApi } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import type { RegionNode, RouteScheduleType, RouteStopOrigin, RouteTemplate, RouteTemplateSavePayload } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
@@ -460,12 +461,12 @@ async function toggleActive(row: RouteTemplate) {
 }
 
 function confirmDelete(row: RouteTemplate) {
-  dialog.warning({
+  confirmAction(dialog, {
     title: '删除路线',
     content: `确认删除路线「${row.name}」？已安排的历史出车不受影响。`,
-    positiveText: '确认删除',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '确认删除',
+    cancelText: '取消',
+    onConfirm: async () => {
       await routeTripApi.deleteTemplate(row.id)
       message.success('已删除')
       await load()

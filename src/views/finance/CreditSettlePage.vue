@@ -634,7 +634,7 @@ function rowProps(row: Bill) {
   return {
     style:
       isPicked || isAllocated
-        ? 'cursor: pointer; background: #f6f7ff'
+        ? 'cursor: pointer; background: var(--primary-soft)'
         : mode.value === 'order'
           ? 'cursor: pointer'
           : undefined,
@@ -763,7 +763,7 @@ onMounted(loadBills)
   box-shadow: var(--shadow-card);
   padding: 12px 14px;
 }
-.kpi.main { background: linear-gradient(180deg, #f7f8ff, #fff); border-color: #d9dcff; }
+.kpi.main { background: var(--primary-soft); border-color: var(--primary-border); }
 .kpi .k { font-size: 12px; color: var(--text-3); }
 .kpi .v { font-size: 22px; font-weight: 700; margin-top: 6px; }
 .kpi .v.red { color: var(--danger); }
@@ -800,8 +800,8 @@ onMounted(loadBills)
 .count-pill {
   font-size: 11.5px;
   font-weight: 600;
-  color: #4f46e5;
-  background: #eef2ff;
+  color: var(--primary);
+  background: var(--primary-soft);
   border-radius: 999px;
   padding: 1px 8px;
 }
@@ -824,12 +824,12 @@ onMounted(loadBills)
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid #eef0f6;
+  border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
 }
 .bills-table :deep(.n-data-table-th) {
-  background: #f8f9fc;
+  background: var(--bg-subtle);
   font-size: 12px;
   color: var(--text-2);
   font-weight: 600;
@@ -849,8 +849,8 @@ onMounted(loadBills)
 }
 :deep(.disc-tag) {
   font-size: 10.5px;
-  color: #b45309;
-  background: #fef3c7;
+  color: var(--warning);
+  background: var(--warning-soft);
   border-radius: 4px;
   padding: 0 4px;
   line-height: 1.5;
@@ -868,9 +868,9 @@ onMounted(loadBills)
   padding: 1px 5px;
   line-height: 1.4;
 }
-:deep(.row-badge.closed) { background: #e7f7ee; color: #1f7a4d; }
-:deep(.row-badge.round) { background: #eef2ff; color: #4338ca; }
-:deep(.row-badge.part) { background: #fff3e0; color: #a45b11; }
+:deep(.row-badge.closed) { background: var(--success-soft); color: var(--success); }
+:deep(.row-badge.round) { background: var(--primary-soft); color: var(--primary); }
+:deep(.row-badge.part) { background: var(--warning-soft); color: var(--warning); }
 
 .table-footer {
   flex-shrink: 0;
@@ -881,20 +881,20 @@ onMounted(loadBills)
   gap: 8px;
   margin-top: 10px;
   padding: 9px 12px;
-  background: #f8f9fc;
-  border: 1px solid #eef0f6;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 12px;
   color: var(--text-2);
 }
 .tf-left { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tf-left b { color: var(--text-1); }
-.tf-left b.primary { color: #4f46e5; }
+.tf-left b.primary { color: var(--primary); }
 .tf-left .sep { color: var(--text-3); }
 .tf-picked {
   font-size: 12px;
-  color: #4338ca;
-  background: #eef2ff;
+  color: var(--primary);
+  background: var(--primary-soft);
   padding: 2px 8px;
   border-radius: 6px;
 }
@@ -907,8 +907,8 @@ onMounted(loadBills)
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   padding: 12px 14px;
-  background: #f8f9fc;
-  border: 1px solid #eceef5;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .rule-item { min-width: 0; }
@@ -926,7 +926,7 @@ onMounted(loadBills)
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #6366f1;
+  background: var(--primary);
   flex-shrink: 0;
 }
 .rule-item p {
@@ -952,7 +952,7 @@ onMounted(loadBills)
 }
 .seg {
   display: flex;
-  background: #f1f2f7;
+  background: var(--bg-subtle);
   border-radius: 9px;
   padding: 3px;
   margin-bottom: 10px;
@@ -969,12 +969,12 @@ onMounted(loadBills)
   cursor: pointer;
   transition: all 0.15s ease;
 }
-.seg button.on { background: #fff; color: #4f46e5; box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
+.seg button.on { background: var(--bg-card); color: var(--primary); box-shadow: 0 1px 3px rgba(16, 24, 40, 0.08); }
 
 .selinfo {
   font-size: 12px;
   color: var(--text-2);
-  background: #f9fafd;
+  background: var(--bg-subtle);
   border: 1px dashed var(--border);
   border-radius: 8px;
   padding: 8px 10px;
@@ -996,12 +996,12 @@ onMounted(loadBills)
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 .settle-box.can {
-  background: #f4f6ff;
-  border-color: #c7d2fe;
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
 }
 .settle-box.cant {
-  background: #fafafa;
-  border-color: #eceef2;
+  background: var(--bg-subtle);
+  border-color: var(--border);
 }
 .settle-label {
   font-size: 12.5px;
@@ -1022,7 +1022,7 @@ onMounted(loadBills)
 .preview .ph {
   display: flex;
   justify-content: space-between;
-  background: #f9fafd;
+  background: var(--bg-subtle);
   padding: 6px 10px;
   font-size: 11.5px;
   color: var(--text-2);
@@ -1035,35 +1035,35 @@ onMounted(loadBills)
   align-items: center;
   gap: 8px;
   padding: 7px 10px;
-  border-bottom: 1px solid #f5f6fa;
+  border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
 .pvrow:last-child { border-bottom: 0; }
 .pvrow .n { font-weight: 600; }
 .pvrow .a { margin-left: auto; font-weight: 700; }
 .pvrow .t { font-size: 10.5px; border-radius: 4px; padding: 1px 6px; font-weight: 600; }
-.t.closed { background: #e7f7ee; color: #1f7a4d; }
-.t.round { background: #eef2ff; color: #4338ca; }
-.t.part { background: #fff3e0; color: #a45b11; }
+.t.closed { background: var(--success-soft); color: var(--success); }
+.t.round { background: var(--primary-soft); color: var(--primary); }
+.t.part { background: var(--warning-soft); color: var(--warning); }
 .sum {
   border-top: 1px solid var(--border);
   padding: 7px 10px;
   font-size: 11.5px;
   color: var(--text-2);
-  background: #fcfcfe;
+  background: var(--bg-subtle);
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 .sum .line { display: flex; justify-content: space-between; align-items: center; }
 .sum .line b { color: var(--text-1); }
-.sum .line em { font-style: normal; color: #4338ca; font-weight: 600; }
+.sum .line em { font-style: normal; color: var(--primary); font-weight: 600; }
 
 .err {
   font-size: 11.5px;
   color: var(--danger);
-  background: #fdf2f2;
-  border: 1px solid #f6d5d5;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
   border-radius: 7px;
   padding: 7px 10px;
   margin: 0 0 10px;
@@ -1080,7 +1080,7 @@ onMounted(loadBills)
   height: 32px;
   border: 1px solid var(--border);
   border-radius: 7px;
-  background: #fff;
+  background: var(--bg-card);
   color: var(--text-2);
   font-size: 12.5px;
   font-weight: 500;
@@ -1089,13 +1089,13 @@ onMounted(loadBills)
   white-space: nowrap;
 }
 .method-btn:hover {
-  border-color: #c7d2fe;
-  color: #4f46e5;
+  border-color: var(--primary-border);
+  color: var(--primary);
 }
 .method-btn.on {
-  background: #eef2ff;
-  border-color: #4f46e5;
-  color: #4338ca;
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
   font-weight: 600;
 }
 

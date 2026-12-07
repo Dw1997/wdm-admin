@@ -48,7 +48,7 @@
         :loading="loading"
         :bordered="false"
         size="small"
-        :scroll-x="1100"
+        :scroll-x="1240"
         :row-key="(r: Vendor) => r.id"
       />
     </div>

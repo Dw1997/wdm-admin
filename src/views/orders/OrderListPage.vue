@@ -17,7 +17,7 @@
         <div class="filter-actions"><n-button @click="reset">重置</n-button><n-button type="primary" :loading="loading" @click="search">查询</n-button></div>
       </div>
       <div class="table-wrap">
-        <n-data-table flex-height :columns="columns" :data="list" :loading="loading" :bordered="false" size="small" :row-key="row => row.id" />
+        <n-data-table flex-height :columns="columns" :data="list" :loading="loading" :bordered="false" size="small" :row-key="row => row.id" :scroll-x="1360" />
       </div>
       <div class="pagination-bar">
         <span>每页 10 条</span>
@@ -42,8 +42,11 @@ import OrderDeliverModal from '@/components/OrderDeliverModal.vue'
 import OrderApprovalModal from '@/components/OrderApprovalModal.vue'
 import { actionBar, actionIcon } from '@/components/tableActions'
 import { renderCustomerNameCell } from '@/components/customerCell'
+import { confirmAction } from '@/utils/confirm'
 
 const router = useRouter()
+const message = useMessage()
+const dialog = useDialog()
 const auth = useAuthStore()
 const canEdit = computed(() => auth.user?.role === 'admin' || auth.user?.permissions?.includes('order.edit') || auth.user?.permissions?.includes('*'))
 const list = ref<OrderListItem[]>([])
@@ -73,11 +76,28 @@ function canEditRow(row: OrderListItem) {
 function canDeliver(row: OrderListItem) {
   return row.status === 'pending' || row.status === 'delivering'
 }
+function canCancel(row: OrderListItem) {
+  return !['delivered', 'cancelled', 'rejected'].includes(row.status)
+}
+function cancelOrder(row: OrderListItem) {
+  confirmAction(dialog, {
+    title: '取消订单',
+    content: `确定取消订单「${row.order_no}」？取消后不可恢复。`,
+    confirmText: '取消订单',
+    cancelText: '再想想',
+    danger: true,
+    onConfirm: async () => {
+      await orderApi.cancel(row.id)
+      message.success('订单已取消')
+      await load()
+    },
+  })
+}
 
 const columns: DataTableColumns<OrderListItem> = [
   { title: '下单时间', key: 'created_at', width: 155, render: row => formatDate(row.created_at) },
   { title: '订单号', key: 'order_no', width: 155, render: row => h(NButton, { text: true, type: 'primary', onClick: () => openDetail(row) }, { default: () => row.order_no }) },
-  { title: '客户', key: 'customer_name', render: row => renderCustomerNameCell(row.customer_name, row.customer_phone, { strong: true }) },
+  { title: '客户', key: 'customer_name', minWidth: 160, render: row => renderCustomerNameCell(row.customer_name, row.customer_phone, { strong: true }) },
   { title: '销售', key: 'sales_name', width: 100, render: row => row.sales_name || '—' },
   { title: '来源', key: 'source', width: 100, render: row => labelOf(sourceOptions, row.source) },
   { title: '送货方式', key: 'delivery_mode', width: 100, render: row => labelOf(deliveryOptions, row.delivery_mode) },
@@ -85,11 +105,12 @@ const columns: DataTableColumns<OrderListItem> = [
   { title: '付款状态', key: 'pay_status', width: 100, render: row => h(NTag, { type: payColors[row.pay_status] || 'warning', size: 'small' }, { default: () => labelOf(payOptions, row.pay_status) }) },
   { title: '订单金额', key: 'total_amount', width: 110, render: row => `¥${money(row.total_amount)}` },
   { title: '剩余应收', key: 'unpaid_amount', width: 110, render: row => `¥${money(row.unpaid_amount)}` },
-  { title: '操作', key: 'action', width: 155, render: row => actionBar([
+  { title: '操作', key: 'action', width: 200, render: row => actionBar([
     actionIcon({ icon: 'view', label: '查看详情', onClick: () => openDetail(row) }),
     canEditRow(row) && actionIcon({ icon: 'edit', label: '编辑订单', onClick: () => openEdit(row) }),
     row.status === 'pending_approval' && h(NButton, { text: true, size: 'small', type: 'warning', onClick: () => openApproval(row) }, { default: () => '审批' }),
     canDeliver(row) && h(NButton, { text: true, size: 'small', type: 'primary', onClick: () => openDeliver(row) }, { default: () => '送达' }),
+    canCancel(row) && h(NButton, { text: true, size: 'small', type: 'error', onClick: () => cancelOrder(row) }, { default: () => '取消' }),
   ]) },
 ]
 

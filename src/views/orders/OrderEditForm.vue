@@ -29,7 +29,7 @@
       <div class="table-wrap"><table><thead><tr><th>商品</th><th>规格</th><th>数量</th><th>售价</th><th>成本价</th><th>本次拿货供应商</th><th>金额</th><th>SKU 利润</th><th>操作</th></tr></thead>
         <tbody><tr v-for="(row, index) in rows" :key="row.key">
           <td><span v-if="row.existing">{{ row.name }}</span><n-select v-else v-model:value="row.spuId" :options="productOptions" filterable remote placeholder="名称 / 拼音 / 条码" @search="searchProducts" @update:value="() => chooseProduct(row)" /></td>
-          <td><n-select v-model:value="row.skuId" :options="row.skus.map(s => ({ label: skuLabel(s), value: s.id }))" :disabled="!row.spuId || row.purchaseConfirmed || row.returnedQty > 0" placeholder="选择规格" @update:value="() => { normalizeRowQty(row); quoteNew(row) }" /></td>
+          <td><n-select v-model:value="row.skuId" :options="skuOptions(row)" :disabled="!row.spuId || row.purchaseConfirmed || row.returnedQty > 0" placeholder="选择规格" @update:value="() => { normalizeRowQty(row); quoteNew(row) }" /></td>
           <td>
             <n-input v-model:value="row.quantity" :disabled="!row.skuId || row.purchaseConfirmed" :allow-input="allowQtyInput(rowAllowDecimal(row))" placeholder="数量" @blur="quoteNew(row)" />
             <small v-if="row.returnedQty > 0" class="hint">已退 {{ row.returnedQty }}</small>
@@ -132,7 +132,18 @@ async function chooseProduct(row: Row) {
     await quoteNew(row)
   }
 }
-function skuLabel(sku: ProductSKU) { return Object.values(sku.specs || {}).join(' ') || String(sku.id) }
+function skuLabel(sku: ProductSKU) {
+  const specs = Object.values(sku.specs || {}).filter(Boolean).join(' ')
+  return specs || sku.remark || String(sku.id)
+}
+/** 规格下拉选项：以 SKU 列表为准，加载完成前用订单明细快照兜底，避免显示原始数字 SKU ID */
+function skuOptions(row: Row) {
+  const opts = row.skus.map(s => ({ label: skuLabel(s), value: s.id }))
+  if (row.skuId && !opts.some(o => o.value === row.skuId)) {
+    opts.unshift({ label: row.spec || String(row.skuId), value: row.skuId })
+  }
+  return opts
+}
 function rowAllowDecimal(row: Row): boolean {
   if (!row.skuId) return true
   const sku = row.skus.find(s => s.id === row.skuId)
@@ -159,7 +170,10 @@ async function loadExistingSkus() {
     try {
       const sku = await productApi.sku(row.skuId!)
       row.spuId = sku.spu_id
-      row.skus = (await productApi.skus(sku.spu_id)).filter(item => item.is_enabled !== false)
+      const list = (await productApi.skus(sku.spu_id)).filter(item => item.is_enabled !== false)
+      // 保留当前已选 SKU（即使已被停用），避免下拉丢失当前值
+      if (row.skuId && !list.some(item => item.id === row.skuId)) list.unshift(sku)
+      row.skus = list
     } catch { /* 请求层提示 */ }
   }))
 }
@@ -222,9 +236,9 @@ onMounted(() => { void searchProducts(''); void loadExistingSkus(); void fetchAl
 </script>
 
 <style scoped>
-.order-edit{display:grid;gap:16px;padding:16px}.header-grid,.dispatch-grid{display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:12px;align-items:end}.dispatch-grid{margin-top:12px}label{display:grid;gap:5px;color:#555;font-size:13px}.remark{margin-top:12px}.hint{color:#888;font-size:12px}.table-wrap{overflow-x:auto}table{width:100%;min-width:1120px;border-collapse:collapse}th,td{padding:9px 6px;text-align:left;border-bottom:1px solid #eee;vertical-align:top}th{color:#666;font-weight:500;background:#fafafa}td:first-child{min-width:220px}td:nth-child(2){min-width:160px}td:nth-child(3),td:nth-child(4),td:nth-child(5){min-width:110px}.price-cell .n-input{max-width:130px}.price-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}.manual-tag{color:#d03050;font-size:12px}.profit{color:#d03050;font-weight:700}.add-button{margin-top:12px}.totals,.footer{display:flex;justify-content:flex-end;gap:24px;align-items:center;padding-top:18px}.totals{flex-wrap:wrap}.totals span:nth-child(2){color:#d03050;font-weight:700}.footer{border-top:1px solid #eee;margin-top:18px}@media(max-width:900px){.header-grid,.dispatch-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.header-grid,.dispatch-grid{grid-template-columns:1fr}.totals,.footer{justify-content:flex-start}}
+.order-edit{display:grid;gap:16px;padding:16px}.header-grid,.dispatch-grid{display:grid;grid-template-columns:repeat(4,minmax(160px,1fr));gap:12px;align-items:end}.dispatch-grid{margin-top:12px}label{display:grid;gap:5px;color:var(--text-2);font-size:13px}.remark{margin-top:12px}.hint{color:#888;font-size:12px}.table-wrap{overflow-x:auto}table{width:100%;min-width:1120px;border-collapse:collapse}th,td{padding:9px 6px;text-align:left;border-bottom:1px solid var(--border);vertical-align:top}th{color:var(--text-2);font-weight:500;background:var(--bg-subtle)}td:first-child{min-width:220px}td:nth-child(2){min-width:160px}td:nth-child(3),td:nth-child(4),td:nth-child(5){min-width:110px}.price-cell .n-input{max-width:130px}.price-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px}.manual-tag{color:#d03050;font-size:12px}.profit{color:#d03050;font-weight:700}.add-button{margin-top:12px}.totals,.footer{display:flex;justify-content:flex-end;gap:24px;align-items:center;padding-top:18px}.totals{flex-wrap:wrap}.totals span:nth-child(2){color:#d03050;font-weight:700}.footer{border-top:1px solid var(--border);margin-top:18px}@media(max-width:900px){.header-grid,.dispatch-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:560px){.header-grid,.dispatch-grid{grid-template-columns:1fr}.totals,.footer{justify-content:flex-start}}
 .order-edit{display:flex;flex-direction:column;min-height:100%;box-sizing:border-box;padding-bottom:140px}
-.action-bar{position:fixed;left:var(--wdm-sider-width,220px);right:0;bottom:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:16px 28px;box-sizing:border-box;padding:12px 16px;background:#fff;border-top:1px solid #e5e7eb;box-shadow:0 -5px 18px #10182812}
+.action-bar{position:fixed;left:var(--wdm-sider-width,220px);right:0;bottom:0;z-index:20;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:16px 28px;box-sizing:border-box;padding:12px 16px;background:var(--bg-card);border-top:1px solid var(--border);box-shadow:0 -5px 18px #10182812}
 .totals,.footer{padding-top:0}
 .footer{border-top:0;margin-top:0}
 </style>

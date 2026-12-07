@@ -17,6 +17,7 @@
         :loading="loading"
         size="small"
         :bordered="false"
+        :scroll-x="1080"
         :row-key="(r: LevelStats) => r.id"
         :row-props="levelRowProps"
       />
@@ -62,8 +63,8 @@
           <n-select v-model:value="defaultMethod" :options="methodOptions" size="small" style="width: 170px" />
           <n-input-number v-model:value="defaultValue" size="small" :precision="2" style="width: 150px" />
           <span class="rule-hint">{{ defaultMethod === 'percent' ? '%（正数上浮，负数下调）' : '元（正数上加，负数下调）' }}</span>
-          <n-button type="primary" size="small" :loading="saving" @click="saveDefault">保存默认规则</n-button>
-          <n-button v-if="defaultRule" size="small" :loading="saving" @click="removeDefault">删除默认规则</n-button>
+          <n-button type="primary" size="small" :loading="savingDefault" @click="saveDefault">保存默认规则</n-button>
+          <n-button v-if="defaultRule" size="small" :loading="savingDefault" @click="removeDefault">删除默认规则</n-button>
         </div>
       </div>
 
@@ -78,6 +79,7 @@
           :loading="loading"
           size="small"
           :bordered="false"
+          :scroll-x="1120"
           :row-key="(r: SkuRuleRow) => r.sku.id"
         />
         <div class="pagination-bar">
@@ -113,10 +115,12 @@
           <n-input v-model:value="levelForm.description" type="textarea" :rows="2" placeholder="选填，可自由填写适用客户说明或备注" />
         </n-form-item>
         <n-form-item label="默认额度">
-          <n-input-number v-model:value="levelForm.default_credit_limit" :min="0" :step="1000" style="width: 200px">
-            <template #suffix>元</template>
-          </n-input-number>
-          <span style="margin-left: 8px; color: var(--text-3); font-size: 12px">客户未单独设额度时默认按此额度</span>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <n-input-number v-model:value="levelForm.default_credit_limit" :min="0" :step="1000" style="width: 200px">
+              <template #suffix>元</template>
+            </n-input-number>
+            <span style="color: var(--text-3); font-size: 12px">客户未单独设额度时默认按此额度</span>
+          </div>
         </n-form-item>
         <n-form-item label="启用">
           <n-switch v-model:value="levelForm.is_active" :disabled="isBuiltinLevel(levelForm.level_id) && !!levelForm.id" />
@@ -170,6 +174,7 @@ import {
 } from 'naive-ui'
 import { levelApi, levelPriceApi, productApi, customerTagApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { PRICE_METHOD, RULE_SOURCE } from '@/utils/dict'
+import { confirmAction } from '@/utils/confirm'
 import type {
   CustomerTag, LevelStats, LevelPrice, LevelPriceRulePreview, PriceMethod, ProductSPU, ProductSKU,
 } from '@/types'
@@ -183,7 +188,8 @@ const router = useRouter()
 const message = useMessage()
 const dialog = useDialog()
 const loading = ref(false)
-const saving = ref(false)
+const savingDefault = ref(false)
+const savingSkuIds = ref<Set<number>>(new Set())
 const levelSaving = ref(false)
 const previewing = ref(false)
 
@@ -196,6 +202,8 @@ const currentLevel = ref<LevelStats | null>(null)
 const rules = ref<LevelPrice[]>([])
 const spus = ref<ProductSPU[]>([])
 const skus = ref<ProductSKU[]>([])
+// 递增请求序号：loadDetail / reloadRules 共用，旧请求返回时丢弃，避免覆盖最新保存结果
+let detailSeq = 0
 
 const methodOptions = [
   { label: PRICE_METHOD.percent, value: 'percent' },
@@ -328,7 +336,7 @@ const levelColumns = computed<DataTableColumns<LevelStats>>(() => [
     render: (r) => r.default_credit_limit != null ? `¥${Number(r.default_credit_limit).toLocaleString()}` : '—',
   },
   { title: '客户数', key: 'customer_count', width: 80 },
-  { title: '适用说明', key: 'description', ellipsis: { tooltip: true }, render: (r) => r.description || '—' },
+  { title: '适用说明', key: 'description', minWidth: 160, ellipsis: { tooltip: true }, render: (r) => r.description || '—' },
   {
     title: '状态', key: 'is_active', width: 80,
     render: (r) => h(NTag, { size: 'small', type: r.is_active === false ? 'error' : 'success', bordered: false }, { default: () => (r.is_active === false ? '禁用' : '启用') }),
@@ -395,11 +403,14 @@ function suggestedBase(sku: ProductSKU): number {
   return Math.max(raw, 0)
 }
 
-/** 等级价（仅展示用）：建议零售价 ± 规则的百分比/固定金额；无规则时等于建议零售价 */
+/** 等级价（仅展示用）：建议零售价 ± 规则的百分比/固定金额；无专属规则时按等级默认规则计算，仍无规则则等于建议零售价 */
 function levelPriceOf(row: SkuRuleRow): number {
   const base = suggestedBase(row.sku)
-  if (!row.rule) return base
-  const raw = row.method === 'amount' ? base + row.value : base * (1 + row.value / 100)
+  const rule = row.rule || defaultRule.value
+  if (!rule) return base
+  const method = row.rule ? row.method : rule.price_method
+  const value = row.rule ? row.value : Number(rule.price_value) || 0
+  const raw = method === 'amount' ? base + value : base * (1 + value / 100)
   return Math.max(raw, 0)
 }
 
@@ -435,6 +446,7 @@ function backToList() {
 
 async function loadDetail() {
   if (!currentLevel.value) return
+  const seq = ++detailSeq
   loading.value = true
   try {
     const [ruleList, skuList, spuList] = await Promise.all([
@@ -443,26 +455,30 @@ async function loadDetail() {
       fetchAllPages((p) => productApi.allSkus({ page: p, page_size: PAGE_SIZE })),
       fetchAllPages((p) => productApi.spus({ page: p, page_size: PAGE_SIZE })),
     ])
+    if (seq !== detailSeq) return
     rules.value = ruleList
     skus.value = skuList
     spus.value = spuList
     syncDefaultRule()
     rebuildRows()
   } finally {
-    loading.value = false
+    if (seq === detailSeq) loading.value = false
   }
 }
 
 async function reloadRules() {
   if (!currentLevel.value) return
-  rules.value = await levelPriceApi.list({ level_id: currentLevel.value.id })
+  const seq = ++detailSeq
+  const ruleList = await levelPriceApi.list({ level_id: currentLevel.value.id })
+  if (seq !== detailSeq) return
+  rules.value = ruleList
   syncDefaultRule()
   rebuildRows()
 }
 
 async function saveDefault() {
   if (!currentLevel.value) return
-  saving.value = true
+  savingDefault.value = true
   try {
     await levelPriceApi.upsert(currentLevel.value.id, {
       sku_id: null,
@@ -472,18 +488,18 @@ async function saveDefault() {
     message.success('等级默认规则已保存')
     await reloadRules()
   } finally {
-    saving.value = false
+    savingDefault.value = false
   }
 }
 
 function removeDefault() {
   if (!currentLevel.value) return
-  dialog.warning({
+  confirmAction(dialog, {
     title: '删除默认规则',
     content: `确定删除「${currentLevel.value.nickname}」的等级默认规则？删除后该等级未单独设置的 SKU 按建议零售价销售。`,
-    positiveText: '删除',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '删除',
+    cancelText: '取消',
+    onConfirm: async () => {
       await levelPriceApi.remove(currentLevel.value!.id)
       message.success('默认规则已删除')
       await reloadRules()
@@ -493,28 +509,29 @@ function removeDefault() {
 
 async function saveSkuRule(row: SkuRuleRow) {
   if (!currentLevel.value) return
-  saving.value = true
+  const skuId = row.sku.id
+  savingSkuIds.value.add(skuId)
   try {
     await levelPriceApi.upsert(currentLevel.value.id, {
-      sku_id: row.sku.id,
+      sku_id: skuId,
       price_method: row.method,
       price_value: row.value,
     })
     message.success('SKU 价格规则已保存')
     await reloadRules()
   } finally {
-    saving.value = false
+    savingSkuIds.value.delete(skuId)
   }
 }
 
 function removeSkuRule(row: SkuRuleRow) {
   if (!currentLevel.value) return
-  dialog.warning({
+  confirmAction(dialog, {
     title: '清除专属规则',
     content: '确定清除该 SKU 的专属规则？清除后按等级默认规则 / 建议零售价计算。',
-    positiveText: '清除',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '清除',
+    cancelText: '取消',
+    onConfirm: async () => {
       await levelPriceApi.remove(currentLevel.value!.id, { sku_id: row.sku.id })
       message.success('专属规则已清除')
       await reloadRules()
@@ -582,7 +599,7 @@ const skuColumns = computed<DataTableColumns<SkuRuleRow>>(() => [
   {
     title: '操作', key: 'actions', width: 96,
     render: (r) => actionBar([
-      actionIcon({ icon: 'save', label: '保存规则', loading: saving.value, onClick: () => saveSkuRule(r) }),
+      actionIcon({ icon: 'save', label: '保存规则', loading: savingSkuIds.value.has(r.sku.id), onClick: () => saveSkuRule(r) }),
       r.rule && actionIcon({ icon: 'delete', label: '清除', onClick: () => removeSkuRule(r) }),
     ]),
   },

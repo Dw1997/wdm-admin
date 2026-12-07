@@ -67,7 +67,7 @@
                     <b>#{{ group.seq }} {{ group.regionName }}</b>
                     <span>{{ group.all.length }} 位客户 · 已询 {{ group.called }}</span>
                   </div>
-                  <n-data-table :columns="callColumns" :data="group.items" :bordered="false" size="small" :row-key="(row: CallListCustomer) => row.customer_id" />
+                  <n-data-table :columns="callColumns" :data="group.items" :bordered="false" size="small" :scroll-x="1060" :row-key="(row: CallListCustomer) => row.customer_id" />
                 </div>
               </template>
               <n-empty v-else description="本趟没有客户，请检查经过地点" style="padding: 40px 0" />
@@ -80,7 +80,7 @@
                 <n-checkbox v-model:checked="onlyPending">只看未处理</n-checkbox>
                 <n-button @click="loadOrders">刷新</n-button>
               </div>
-              <n-data-table :columns="orderColumns" :data="filteredOrders" :bordered="false" size="small" :row-key="(row: RouteTripOrder) => row.order_id" />
+              <n-data-table :columns="orderColumns" :data="filteredOrders" :bordered="false" size="small" :scroll-x="1120" :row-key="(row: RouteTripOrder) => row.order_id" />
               <n-empty v-if="!filteredOrders.length" description="还没有订单" style="padding: 32px 0" />
             </n-tab-pane>
 
@@ -90,7 +90,7 @@
                 <n-button :loading="summaryLoading" @click="loadSummary">刷新</n-button>
                 <n-button disabled title="打印中心尚未接入">打印出车汇总单</n-button>
               </div>
-              <n-data-table :columns="summaryColumns" :data="filteredSummary" :loading="summaryLoading" :bordered="false" size="small" :row-key="(row: SummaryRow) => row.key" />
+              <n-data-table :columns="summaryColumns" :data="filteredSummary" :loading="summaryLoading" :bordered="false" size="small" :scroll-x="620" :row-key="(row: SummaryRow) => row.key" />
             </n-tab-pane>
           </n-tabs>
         </div>
@@ -111,14 +111,14 @@
           <n-descriptions-item label="实送金额">{{ selectedOrder.delivered_amount != null ? formatMoney(selectedOrder.delivered_amount) : '—' }}</n-descriptions-item>
           <n-descriptions-item v-if="selectedOrder.dispatch_note" label="调度备注" :span="2">{{ selectedOrder.dispatch_note }}</n-descriptions-item>
         </n-descriptions>
-        <n-data-table :columns="orderItemColumns" :data="selectedOrder.items" :bordered="false" size="small" style="margin-top: 14px" />
+        <n-data-table :columns="orderItemColumns" :data="selectedOrder.items" :bordered="false" size="small" :scroll-x="720" style="margin-top: 14px" />
       </template>
     </n-modal>
 
     <n-modal v-model:show="deliverVisible" preset="card" title="确认送达" style="width: 680px; max-width: 95vw">
       <template v-if="deliverOrder">
         <p class="modal-note">实送数量默认等于下单数量，可以改小，不能超过下单数量。</p>
-        <n-data-table :columns="deliverColumns" :data="deliverRows" :bordered="false" size="small" />
+        <n-data-table :columns="deliverColumns" :data="deliverRows" :bordered="false" size="small" :scroll-x="600" />
         <n-alert v-if="allDeliveredZero" type="error" :bordered="false" style="margin-top: 12px">
           全部实送为 0，提交后将按整单拒收直接取消订单。
         </n-alert>
@@ -796,8 +796,8 @@ onMounted(reloadAll)
 .block-alert { margin-bottom: 12px; }
 .stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .stat-card { padding: 12px 14px; }
-.stat-label { color: var(--text-3); font-size: 12px; }
-.stat-value { margin: 8px 0 6px; font-size: 22px; font-weight: 650; }
+.stat-label { color: var(--text-3); font-size: 12px; white-space: nowrap; }
+.stat-value { margin: 8px 0 6px; font-size: 22px; font-weight: 650; white-space: nowrap; }
 .stat-sub { color: var(--text-3); font-size: 11.5px; }
 .tabs-card { padding-top: 8px; }
 .filter-bar { margin: 12px 0; align-items: center; }

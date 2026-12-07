@@ -354,6 +354,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog, type UploadFileInfo } from 'naive-ui'
 import { productApi, categoryApi, uploadApi, vendorApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import type { Category, PriceImpact, PriceMethod, SkuUpsertPayload, SpuSavePayload } from '@/types'
+import { confirmAction } from '@/utils/confirm'
 import { useWarningNotifier } from '@/utils/warnings'
 
 interface SkuRow {
@@ -765,14 +766,13 @@ function confirmImpacts(items: { row: SkuRow; impact: PriceImpact }[]): Promise<
   const lines = impactLines(items)
   if (!lines.length) return Promise.resolve(true)
   return new Promise((resolve) => {
-    dialog.warning({
+    confirmAction(dialog, {
       title: '价格变化预览',
       content: () => h('div', { style: 'max-height:360px;overflow:auto;white-space:pre-wrap;line-height:1.7;font-size:13px' }, lines.join('\n')),
-      positiveText: '确认保存',
-      negativeText: '取消',
-      onPositiveClick: () => resolve(true),
-      onNegativeClick: () => resolve(false),
-      onClose: () => resolve(false),
+      confirmText: '确认保存',
+      cancelText: '取消',
+      onConfirm: () => resolve(true),
+      onCancel: () => resolve(false),
     })
   })
 }
@@ -813,14 +813,13 @@ async function onSave() {
   // 编辑已有商品时若修改了基础单位，强提示管理员保存后去库存查询手动调整余额
   if (isEdit.value && loadedBaseUnit.value && loadedBaseUnit.value !== effectiveBaseUnit.value) {
     const confirmed = await new Promise<boolean>((resolve) => {
-      dialog.warning({
+      confirmAction(dialog, {
         title: '基础单位变更提醒',
         content: `基础单位将从「${loadedBaseUnit.value}」变更为「${effectiveBaseUnit.value}」。历史库存余额不会自动换算，保存后请务必前往「进货管理 → 库存查询」手动调整余额。确认继续保存吗？`,
-        positiveText: '我已知晓，继续保存',
-        negativeText: '取消',
-        onPositiveClick: () => resolve(true),
-        onNegativeClick: () => resolve(false),
-        onClose: () => resolve(false),
+        confirmText: '我已知晓，继续保存',
+        cancelText: '取消',
+        onConfirm: () => resolve(true),
+        onCancel: () => resolve(false),
       })
     })
     if (!confirmed) return
@@ -862,13 +861,14 @@ async function onSave() {
     if (affected.length) {
       // 消息已发给归属销售和管理员；这里列出来方便当场决定调价还是保持不变
       await new Promise<void>((resolve) => {
-        dialog.warning({
+        confirmAction(dialog, {
           title: `${affected.length} 个专属价已低于新的最低售价`,
           content: () => h('div', { style: 'max-height:320px;overflow:auto;line-height:1.7;font-size:13px' },
             affected.map((a) => h('div', `${a.customer_name}：专属价 ${a.price}，最低售价 ${a.min_price}`))),
-          positiveText: '知道了',
-          onPositiveClick: () => resolve(),
-          onClose: () => resolve(),
+          confirmText: '知道了',
+          showCancel: false,
+          onConfirm: () => resolve(),
+          onCancel: () => resolve(),
         })
       })
     }

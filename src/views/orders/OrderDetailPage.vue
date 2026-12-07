@@ -14,6 +14,7 @@
       <div v-if="order" class="topbar-actions">
         <n-button v-if="!editing" @click="copyOrderImage">复制订单图片</n-button>
         <n-button v-if="order.status === 'pending_approval'" type="warning" @click="approvalVisible = true">审批</n-button>
+        <n-button v-if="canCancelOrder" type="error" secondary @click="cancelOrder">取消订单</n-button>
         <n-tooltip v-if="canDeliver" :disabled="!hasPendingAdjustment">
           <template #trigger>
             <span><n-button :disabled="hasPendingAdjustment" @click="deliverVisible = true">确认送达</n-button></span>
@@ -149,7 +150,7 @@
             <div class="info-aside">
               <n-card title="订单图片" size="small" class="info-aside-card">
                 <template #header-extra>
-                  <n-space :size="6" align="center">
+                  <n-space :size="6" align="center" :wrap="true" justify="end">
                     <n-button size="small" type="primary" secondary @click="copyOrderImage">复制图片</n-button>
                     <n-button size="small" @click="downloadOrderImage">下载</n-button>
                     <n-button size="small" quaternary @click="templateModalVisible = true">模板</n-button>
@@ -425,6 +426,7 @@ import { fetchAllPages, financeApi, orderApi, purchaseApi, vendorApi } from '@/a
 import type { OrderApprovalRecord, OrderListItem, OrderPaymentRecord, OrderReturnSettlementRecord } from '@/types'
 import { formatDate } from '@/utils/format'
 import { copyCanvasImage, downloadCanvasImage, drawOrderReceiptCanvasAsync } from '@/utils/orderReceiptImage'
+import { confirmAction } from '@/utils/confirm'
 import { createDefaultSalesNoteTemplate, loadSalesNoteTemplate, type SalesNoteTemplate } from '@/utils/salesNoteTemplate'
 import { useAuthStore } from '@/stores/auth'
 import OrderDeliverModal from '@/components/OrderDeliverModal.vue'
@@ -436,6 +438,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const message = useMessage()
+const dialog = useDialog()
 
 const loading = ref(true)
 const order = ref<OrderListItem | null>(null)
@@ -560,6 +563,7 @@ const freightModeLabel = (mode?: string) => ({ deduct: '包邮·客户垫付抵�
 const canEdit = computed(() => auth.user?.role === 'admin' || auth.user?.permissions?.includes('order.edit') || auth.user?.permissions?.includes('*'))
 const canEditOrder = computed(() => Boolean(order.value && canEdit.value && !['cancelled', 'rejected'].includes(order.value.status) && order.value.pay_status !== 'paid'))
 const canDeliver = computed(() => Boolean(order.value && ['pending', 'delivering'].includes(order.value.status)))
+const canCancelOrder = computed(() => Boolean(order.value && ['pending_approval', 'pending', 'delivering'].includes(order.value.status)))
 const pendingAdjustment = computed(() => order.value?.pending_price_adjustment || null)
 const hasPendingAdjustment = computed(() => Boolean(pendingAdjustment.value))
 const canAdjustPrice = computed(() => Boolean(order.value && ['pending', 'delivering'].includes(order.value.status)))
@@ -770,6 +774,23 @@ async function onSaved() {
 
 async function afterAction() {
   await load()
+}
+
+function cancelOrder() {
+  const current = order.value
+  if (!current) return
+  confirmAction(dialog, {
+    title: '取消订单',
+    content: `确定取消订单「${current.order_no}」？取消后不可恢复。`,
+    confirmText: '取消订单',
+    cancelText: '再想想',
+    danger: true,
+    onConfirm: async () => {
+      await orderApi.cancel(current.id)
+      message.success('订单已取消')
+      await load()
+    },
+  })
 }
 
 async function confirmAllPurchases() {
@@ -1056,9 +1077,9 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 12px;
   padding: 12px 16px;
-  background: #fff;
+  background: var(--bg-card);
   border-radius: 8px;
-  border: 1px solid #eef0f3;
+  border: 1px solid var(--border);
 }
 .topbar-left {
   display: flex;
@@ -1086,22 +1107,22 @@ onMounted(() => {
 }
 .muted {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .danger {
-  color: #dc2626;
+  color: var(--danger);
   font-weight: 600;
 }
 .success {
-  color: #15803d;
+  color: var(--success);
 }
 .warning,
 .commission-txt {
-  color: #ea580c;
+  color: var(--warning);
   font-weight: 600;
 }
 .profit-txt {
-  color: #dc2626;
+  color: var(--danger);
   font-weight: 600;
 }
 .price-view {
@@ -1110,11 +1131,11 @@ onMounted(() => {
   gap: 6px;
 }
 .price-orig {
-  color: #94a3b8;
+  color: var(--text-3);
   text-decoration: line-through;
 }
 .price-arrow {
-  color: #94a3b8;
+  color: var(--text-3);
 }
 .price-new {
   font-weight: 600;
@@ -1128,7 +1149,7 @@ onMounted(() => {
 }
 .modal-note {
   margin: 0 0 12px;
-  color: #64748b;
+  color: var(--text-3);
   font-size: 13px;
 }
 .adjust-modal-form {
@@ -1137,21 +1158,21 @@ onMounted(() => {
   gap: 14px;
 }
 .summary-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 12px 14px;
   font-size: 13px;
   line-height: 1.6;
 }
 .summary-box.warn {
-  background: #fff7ed;
-  border-color: #fed7aa;
+  background: var(--warning-soft);
+  border-color: var(--warning-border);
 }
 .summary-sub {
   margin-top: 4px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .field-label {
   display: flex;
@@ -1177,8 +1198,8 @@ onMounted(() => {
   flex-wrap: wrap;
   gap: 10px;
   padding: 10px 14px;
-  background: #f8fafc;
-  border: 1px solid #e8eef5;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
   border-radius: 8px;
 }
 .customer-main {
@@ -1191,28 +1212,28 @@ onMounted(() => {
 .customer-name {
   font-size: 17px;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-1);
   line-height: 1.25;
 }
 .customer-phone {
   font-size: 13px;
-  color: #475569;
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
-  background: #fff;
-  border: 1px solid #e2e8f0;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
   padding: 1px 8px;
   border-radius: 4px;
 }
 .customer-region {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .customer-meta {
   display: flex;
   align-items: center;
   gap: 12px;
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .meta-pill {
   display: inline-flex;
@@ -1220,11 +1241,11 @@ onMounted(() => {
   gap: 4px;
 }
 .meta-pill strong {
-  color: #1e293b;
+  color: var(--text-1);
   font-weight: 600;
 }
 .meta-dot {
-  color: #cbd5e1;
+  color: var(--border);
 }
 .info-groups {
   display: grid;
@@ -1241,10 +1262,10 @@ onMounted(() => {
 .group-title {
   font-size: 11px;
   font-weight: 600;
-  color: #94a3b8;
+  color: var(--text-3);
   letter-spacing: 0.6px;
   padding-bottom: 5px;
-  border-bottom: 1px dashed #e2e8f0;
+  border-bottom: 1px dashed var(--border);
   margin-bottom: 2px;
 }
 .kv-row {
@@ -1256,12 +1277,12 @@ onMounted(() => {
   line-height: 1.45;
 }
 .kv-label {
-  color: #64748b;
+  color: var(--text-3);
   font-size: 12px;
   white-space: nowrap;
 }
 .kv-val {
-  color: #1e293b;
+  color: var(--text-1);
   font-weight: 500;
   word-break: break-word;
   display: flex;
@@ -1270,22 +1291,22 @@ onMounted(() => {
   gap: 6px;
 }
 .kv-val.is-muted {
-  color: #94a3b8;
+  color: var(--text-3);
   font-weight: 400;
 }
 .kv-val.is-warn {
-  color: #b45309;
+  color: var(--warning);
   font-weight: 600;
 }
 .kv-val.is-danger {
-  color: #dc2626;
+  color: var(--danger);
   font-weight: 600;
 }
 .overdue-chip {
   font-size: 11px;
   font-weight: 600;
-  color: #dc2626;
-  background: #fef2f2;
+  color: var(--danger);
+  background: var(--danger-soft);
   padding: 0 6px;
   border-radius: 4px;
 }
@@ -1294,7 +1315,7 @@ onMounted(() => {
   flex-direction: column;
   gap: 8px;
   padding-top: 10px;
-  border-top: 1px solid #f1f5f9;
+  border-top: 1px solid var(--border);
 }
 .remark-line {
   display: flex;
@@ -1303,21 +1324,21 @@ onMounted(() => {
   font-size: 13px;
   padding: 6px 10px;
   border-radius: 6px;
-  color: #475569;
+  color: var(--text-2);
 }
 .remark-line.has-content {
-  background: #f8fafc;
-  border-left: 3px solid #94a3b8;
-  color: #1e293b;
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--text-3);
+  color: var(--text-1);
 }
 .remark-line.is-empty {
   background: transparent;
   padding: 0 2px;
-  color: #94a3b8;
+  color: var(--text-3);
   font-size: 12px;
 }
 .remark-key {
-  color: #64748b;
+  color: var(--text-3);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -1331,14 +1352,14 @@ onMounted(() => {
   line-height: 1.5;
 }
 .notice-bar.warn {
-  background: #fffbeb;
-  border: 1px solid #fde68a;
-  color: #92400e;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
+  color: var(--warning);
 }
 .notice-bar.danger {
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  border: 1px solid var(--danger-border);
+  color: var(--danger);
 }
 .notice-bar strong {
   flex-shrink: 0;
@@ -1353,6 +1374,17 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+/* 允许头部在窄卡片内换行，避免右侧按钮组被 overflow:hidden 裁切/遮挡 */
+.info-aside-card :deep(.n-card-header) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.info-aside-card :deep(.n-card-header__main) {
+  min-width: 0;
+}
+.info-aside-card :deep(.n-card-header__extra) {
+  min-width: 0;
 }
 .info-aside-card :deep(.n-card__content) {
   position: relative;
@@ -1391,13 +1423,13 @@ onMounted(() => {
   flex-direction: column;
   gap: 4px;
   padding: 10px 12px;
-  background: #f8fafc;
+  background: var(--bg-subtle);
   border-radius: 6px;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border);
 }
 .stat-label {
   font-size: 12px;
-  color: #64748b;
+  color: var(--text-3);
 }
 .stat-value {
   font-size: 16px;
@@ -1406,8 +1438,8 @@ onMounted(() => {
 .payment-form-box {
   margin-top: 14px;
   padding: 14px;
-  background: #fffbeb;
-  border: 1px solid #fde68a;
+  background: var(--warning-soft);
+  border: 1px solid var(--warning-border);
   border-radius: 8px;
 }
 .payment-form-head {
@@ -1420,11 +1452,11 @@ onMounted(() => {
 .form-title {
   font-size: 14px;
   font-weight: 600;
-  color: #92400e;
+  color: var(--warning);
 }
 .hint {
   font-size: 12px;
-  color: #78716c;
+  color: var(--text-3);
 }
 .payment-form-grid {
   display: grid;
@@ -1437,7 +1469,7 @@ onMounted(() => {
   flex-direction: column;
   gap: 5px;
   font-size: 12px;
-  color: #475569;
+  color: var(--text-2);
 }
 .remark-field {
   grid-column: span 1;
@@ -1450,7 +1482,7 @@ onMounted(() => {
   margin: 16px 0 8px;
   font-size: 13px;
   font-weight: 600;
-  color: #334155;
+  color: var(--text-1);
 }
 .purchase-form {
   display: grid;

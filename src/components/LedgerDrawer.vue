@@ -228,20 +228,20 @@ watch(
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: #fff;
+  background: var(--bg-card);
   color: var(--text-2);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 }
 .pill:hover {
-  border-color: #c7d2fe;
-  color: #4f46e5;
+  border-color: var(--primary-border);
+  color: var(--primary);
 }
 .pill.on {
-  background: #eef2ff;
-  border-color: #4f46e5;
-  color: #4338ca;
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
   font-weight: 600;
 }
 
@@ -253,7 +253,7 @@ watch(
   overflow: hidden;
 }
 .ledger-table :deep(.n-data-table-th) {
-  background: #f8f9fc;
+  background: var(--bg-subtle);
   font-size: 12px;
   color: var(--text-2);
   font-weight: 600;

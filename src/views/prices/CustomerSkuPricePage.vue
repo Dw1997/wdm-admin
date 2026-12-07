@@ -32,10 +32,10 @@
 
     <n-modal v-model:show="showCreate" preset="card" title="新增客户专属价" style="width: 480px">
       <n-form label-placement="left" label-width="90">
-        <n-form-item label="客户">
+        <n-form-item label="客户" required>
           <n-select v-model:value="form.customer_id" :options="customerOptions" filterable placeholder="选择客户" />
         </n-form-item>
-        <n-form-item label="商品">
+        <n-form-item label="商品" required>
           <n-select
             v-model:value="form.spu_id"
             :options="spuOptions"
@@ -48,7 +48,7 @@
             @update:value="onSpuChange"
           />
         </n-form-item>
-        <n-form-item label="SKU">
+        <n-form-item label="SKU" required>
           <n-select v-model:value="form.sku_id" :options="skuOptions" :loading="skuLoading" placeholder="选择 SKU" />
         </n-form-item>
         <n-form-item v-if="selectedSku" label="成本价 (元)">
@@ -57,7 +57,7 @@
         <n-form-item v-if="selectedSku" label="默认售价 (元)">
           <span style="color: #ea580c; font-weight: 600">¥{{ calcSuggestedPrice(selectedSku).toFixed(2) }}</span>
         </n-form-item>
-        <n-form-item label="专属价 (元)">
+        <n-form-item label="专属价 (元)" required>
           <n-input-number v-model:value="form.price" :precision="2" :min="0" style="width: 100%" />
         </n-form-item>
       </n-form>
@@ -98,6 +98,7 @@ import {
 import { adminCustomerApi, customerSkuPriceApi, productApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { formatDate, calcSuggestedPrice } from '@/utils/format'
 import { PRICE_SOURCE } from '@/utils/dict'
+import { confirmAction } from '@/utils/confirm'
 import type { AdminCustomer, CustomerSkuPrice, CustomerSkuPricePreview, ProductSKU } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
@@ -182,12 +183,12 @@ const columns = computed<DataTableColumns<CustomerSkuPrice>>(() => [
       actionIcon({
         icon: 'delete',
         label: '删除',
-        onClick: () => dialog.warning({
+        onClick: () => confirmAction(dialog, {
           title: '删除专属价',
           content: `确定删除「${r.customer_name}」对「${specsText(r)}」的专属价？删除后按等级价格/建议零售价成交。`,
-          positiveText: '删除',
-          negativeText: '取消',
-          onPositiveClick: () => removeRow(r),
+          confirmText: '删除',
+          cancelText: '取消',
+          onConfirm: () => removeRow(r),
         }),
       }),
     ]),
@@ -248,7 +249,9 @@ async function previewRow(r: CustomerSkuPrice) {
 
 async function saveCreate() {
   if (!form.value.customer_id) return message.warning('请选择客户')
+  if (!form.value.spu_id) return message.warning('请选择商品')
   if (!form.value.sku_id) return message.warning('请选择 SKU')
+  if (form.value.price == null || Number(form.value.price) <= 0) return message.warning('请输入大于 0 的专属价')
   saving.value = true
   try {
     await customerSkuPriceApi.upsert(form.value.customer_id, form.value.sku_id, { price: form.value.price })

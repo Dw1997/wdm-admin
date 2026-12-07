@@ -114,9 +114,10 @@
             <tr v-for="(row, index) in rows" :key="row.key">
               <td class="index-col">{{ index + 1 }}</td>
               <td class="product-cell">
-                <n-select v-model:value="row.spuId" :options="productOptions" filterable remote clearable
+                <n-select v-model:value="row.spuId" :options="productOptions" :fallback-option="fallbackProductOption" filterable remote clearable
                   :ref="(el) => setRowRef(productSelectRefs, row.key, el)"
-                  placeholder="名称 / 拼音 / 条码" @search="(keyword: string) => searchProducts(keyword, row)"
+                  placeholder="名称 / 拼音 / 条码" @focus="(e: FocusEvent) => onProductFocus(e, row)"
+                  @search="(keyword: string) => searchProducts(keyword, row)"
                   @update:value="(value: number | null) => chooseProduct(row, value)" @keydown.tab="(e: KeyboardEvent) => onProductTab(e, row)"
                   @update:show="(show: boolean) => { if (!show) productSearchQuery = '' }" />
               </td>
@@ -172,7 +173,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'
 import type { InputInst, SelectInst } from 'naive-ui'
@@ -221,14 +222,13 @@ watch(markDelivered, (on) => {
 })
 const remark = ref('')
 const confirmPurchases = ref(false)
-const products = ref<ProductSPU[]>([])
 const productSearchQuery = ref('')
 const productSearchResults = ref<ProductSPU[]>([])
 let productSearchPromise: Promise<void> | null = null
 let productDebounceTimer: ReturnType<typeof setTimeout> | null = null
 let productPendingKeyword: string | null = null
 // 仅缓存 SPU 基础信息与 SKU 规格元数据；价格和库存始终实时向服务端报价，绝不读取缓存里的价格字段
-const spuCache = new Map<number, ProductSPU>()
+const spuCache = reactive(new Map<number, ProductSPU>())
 const spuSkusCache = new Map<number, ProductSKU[]>()
 const skuToSpuCache = new Map<number, number>()
 const SEARCH_DEBOUNCE_MS = 180
@@ -251,7 +251,11 @@ const rows = ref<Row[]>([blank()])
 const saving = ref(false)
 const customer = computed(() => customers.value.find(c => c.id === customerId.value))
 const customerOptions = computed(() => customers.value.map(c => ({ label: `${c.name} ${c.phone || ''}`, value: c.id })))
-const productOptions = computed(() => products.value.map(p => ({ label: p.name, value: p.id })))
+const productOptions = computed(() => productSearchResults.value.map(p => ({ label: p.name, value: p.id })))
+function fallbackProductOption(value: string | number) {
+  const spu = spuCache.get(Number(value))
+  return { label: spu ? spu.name : String(value), value }
+}
 const deliveryOptions = [{ label: '开车自送（跟车送）', value: 'route' }, { label: '发物流', value: 'freight' }, { label: '城区自送', value: 'local' }]
 const freightModeOptions = [{ label: '运费从货款扣', value: 'deduct' }, { label: '店家承担', value: 'store_paid' }, { label: '客户到付', value: 'customer_paid' }]
 const tripOptions = computed(() => upcoming.value?.trips.map(t => ({ label: `${t.trip_date} ${t.name || ''}`, value: t.trip_id })) || [])
@@ -428,7 +432,6 @@ async function runProductSearch(keyword: string, row?: Row): Promise<void> {
         const sku = await productApi.skuByBarcode(keyword)
         if (token !== searchToken) return
         const spu = await getSpuCached(sku.spu_id)
-        if (!products.value.some(p => p.id === spu.id)) products.value.unshift(spu)
         await chooseProduct(row, spu.id)
         if (token !== searchToken) return
         skuToSpuCache.set(sku.id, spu.id)
@@ -443,8 +446,6 @@ async function runProductSearch(keyword: string, row?: Row): Promise<void> {
       if (token !== searchToken) return
       for (const spu of result.items) spuCache.set(spu.id, spu)
       productSearchResults.value = result.items
-      const selected = products.value.filter(p => rows.value.some(r => r.spuId === p.id))
-      products.value = [...selected, ...result.items.filter(p => !selected.some(s => s.id === p.id))]
     }
     catch { /* 请求层提示 */ }
   })()
@@ -514,7 +515,7 @@ async function onProductTab(e: KeyboardEvent, row: Row) {
   const flushed = flushProductSearch(row)
   if (flushed) await flushed
   else if (productSearchPromise) await productSearchPromise
-  const target = productSearchResults.value[0] || (!hasQuery ? products.value[0] : undefined)
+  const target = productSearchResults.value[0]
   if (!target) {
     focusNextField(e.target as HTMLElement | null)
     return
@@ -544,7 +545,6 @@ async function addFrequent(skuId: number) {
       skuToSpuCache.set(skuId, spuId)
     }
     const [spu, skus] = await Promise.all([getSpuCached(spuId), getSpuSkusCached(spuId)])
-    if (!products.value.some(p => p.id === spu.id)) products.value.unshift(spu)
     const row = rows.value.find(r => !r.skuId) || blank()
     if (!rows.value.includes(row)) rows.value.push(row)
     row.spuId = spu.id
@@ -641,6 +641,13 @@ function onTableFocusIn(e: FocusEvent) {
   const tr = target?.closest('tbody tr') as HTMLElement | null
   if (tr) ensureRowVisible(tr)
 }
+function onProductFocus(e: FocusEvent, row: Row) {
+  if (e.target instanceof HTMLInputElement) return
+  const target = e.target as HTMLElement | null
+  const related = e.relatedTarget as Node | null
+  if (target && related && target.contains(related)) return
+  productSelectRefs.get(row.key)?.focusInput()
+}
 async function focusNext(index: number) {
   if (index === rows.value.length - 1) rows.value.push(blank())
   await nextTick()
@@ -653,7 +660,7 @@ async function focusNext(index: number) {
       const tr = tableWrapRef.value?.querySelectorAll<HTMLElement>('tbody tr')[nextIndex] || null
       ensureRowVisible(tr)
     }
-    productSelectRefs.get(nextRow.key)?.focus()
+    productSelectRefs.get(nextRow.key)?.focusInput()
   }
 }
 function focusNextField(current: HTMLElement | null) {
@@ -753,7 +760,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.record-page { height: 100%; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 12px 16px 68px; overflow: hidden; }
+.record-page { height: 100%; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 12px 16px 84px; overflow: hidden; }
 .record-page > .n-card:first-child { flex: 0 0 auto; }
 .product-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .product-card :deep(.n-card__content) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }
@@ -777,7 +784,7 @@ label { display: grid; gap: 5px; color: var(--text-2); font-size: 13px; }
 .hint { color: #888; font-size: 12px; }.warning { color: #d03050; }
 .input-hint { font-size: 12px; color: #888; white-space: nowrap; pointer-events: none; }
 .input-hint.warning { color: #d03050; }
-.table-wrap { flex: 1; min-height: 0; overflow: auto; } table { width: 100%; min-width: 1240px; border-collapse: collapse; }
+.table-wrap { flex: 1; min-height: 0; overflow: auto; } table { width: 100%; min-width: 1360px; border-collapse: collapse; }
 th, td { padding: 9px 6px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: top; }
 th { color: var(--text-2); font-weight: 500; background: var(--bg-subtle); }
 thead th { position: sticky; top: 0; z-index: 2; background: var(--bg-subtle); box-shadow: inset 0 -1px 0 var(--border); }
@@ -814,6 +821,6 @@ td.index-col, td.text-cell, td.op-cell { line-height: 34px; }
 .totals { margin-left: auto; }
 .totals strong { color: #d03050; font-size: 16px; }
 .confirm-purchase-check { white-space: nowrap; }
-@media (max-width: 1024px) { .header-grid { grid-template-columns: repeat(3, minmax(150px, 1fr)); } }
+@media (max-width: 1280px) { .header-grid { grid-template-columns: repeat(3, minmax(150px, 1fr)); } }
 @media (max-width: 768px) { .header-grid { grid-template-columns: repeat(2, minmax(120px, 1fr)); } .coupon-inline { margin-left: 0; } .remark { flex-basis: 100%; } .totals { margin-left: 0; } }
 </style>

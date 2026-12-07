@@ -9,7 +9,7 @@
     style="width: 680px; max-width: calc(100vw - 32px)"
   >
     <n-spin :show="loading">
-      <n-form ref="formRef" :model="form" :rules="rules" label-placement="left" label-width="84">
+      <n-form ref="formRef" :model="form" :rules="rules" label-placement="left" label-width="100">
         <div class="section-title">基本信息</div>
         <n-grid :cols="2" :x-gap="24">
           <n-gi :span="2">
@@ -97,6 +97,7 @@ import { ref, reactive, computed, watch } from 'vue'
 import { useDialog, useMessage, type FormInst, type FormRules } from 'naive-ui'
 import { vendorApi } from '@/api'
 import { VENDOR_STATUS_OPTIONS, VENDOR_TYPE_OPTIONS } from '@/utils/dict'
+import { confirmAction } from '@/utils/confirm'
 import { formatDate } from '@/utils/format'
 import type { RegionSelection, Vendor, VendorPayload } from '@/types'
 import RegionPicker from '@/components/RegionPicker.vue'
@@ -246,12 +247,12 @@ async function onSave() {
     }
   }
   if (isEdit.value && 'phone' in payload && original.value?.wechat_bound) {
-    dialog.warning({
+    confirmAction(dialog, {
       title: '修改手机号',
       content: '修改后供应商仍用已绑定的微信登录，但新手机号不能与其他供应商重复。',
-      positiveText: '确认修改',
-      negativeText: '取消',
-      onPositiveClick: doSave,
+      confirmText: '确认修改',
+      cancelText: '取消',
+      onConfirm: doSave,
     })
   } else {
     await doSave()
@@ -260,12 +261,12 @@ async function onSave() {
 
 function onCancel() {
   if (!isDirty()) return close()
-  dialog.warning({
+  confirmAction(dialog, {
     title: '有未保存的修改',
     content: '关闭后修改的内容将丢失，确认关闭？',
-    positiveText: '关闭',
-    negativeText: '继续编辑',
-    onPositiveClick: close,
+    confirmText: '关闭',
+    cancelText: '继续编辑',
+    onConfirm: close,
   })
 }
 </script>

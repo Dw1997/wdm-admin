@@ -257,6 +257,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { productApi, categoryApi, PAGE_SIZE } from '@/api'
 import { calcSuggestedPrice, formatMoney } from '@/utils/format'
+import { confirmAction } from '@/utils/confirm'
 import type { Category, ProductSKU, ProductSPU, PriceMethod } from '@/types'
 
 interface SkuSnapshot {
@@ -421,12 +422,12 @@ function confirmDiscardIfDirty(action: () => void) {
     action()
     return
   }
-  dialog.warning({
+  confirmAction(dialog, {
     title: '有未保存的修改',
     content: `当前页有 ${dirtyCount.value} 个 SKU 的价格修改尚未保存，继续操作将丢失这些修改，是否继续？`,
-    positiveText: '放弃修改并继续',
-    negativeText: '取消',
-    onPositiveClick: action,
+    confirmText: '放弃修改并继续',
+    cancelText: '取消',
+    onConfirm: action,
   })
 }
 
@@ -440,29 +441,25 @@ async function reload() {
       page: page.value,
       page_size: pageSize,
     })
+    // 先拉齐新页 SKU，全部就绪后再一次性赋值，避免翻页瞬间显示「0 个规格 / 暂无 SKU」
+    const entries = await Promise.all(spuPage.items.map(async (row) => [row.id, await productApi.skus(row.id)] as const))
+    const map: Record<number, ProductSKU[]> = {}
+    const orig: Record<number, SkuSnapshot> = {}
+    for (const [id, skus] of entries) {
+      const normalized = skus.map(normalizeSku)
+      map[id] = normalized
+      for (const s of normalized) {
+        orig[s.id] = snapshotOf(s)
+      }
+    }
     rows.value = spuPage.items
     total.value = spuPage.total
+    skuMap.value = map
+    originalMap.value = orig
     collapsedIds.value = new Set()
-    await loadPageSkus()
   } finally {
     loading.value = false
   }
-}
-
-/** 加载当前页各 SPU 的 SKU，并建立原始快照 */
-async function loadPageSkus() {
-  const entries = await Promise.all(rows.value.map(async (row) => [row.id, await productApi.skus(row.id)] as const))
-  const map: Record<number, ProductSKU[]> = {}
-  const orig: Record<number, SkuSnapshot> = {}
-  for (const [id, skus] of entries) {
-    const normalized = skus.map(normalizeSku)
-    map[id] = normalized
-    for (const s of normalized) {
-      orig[s.id] = snapshotOf(s)
-    }
-  }
-  skuMap.value = map
-  originalMap.value = orig
 }
 
 function handleFilterChange() {

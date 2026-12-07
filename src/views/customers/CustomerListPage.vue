@@ -15,6 +15,7 @@
         <n-select v-model:value="salesFilter" placeholder="归属销售" clearable filterable style="width: 150px" :options="salesOpts" @update:value="search" />
         <n-select v-model:value="wechatFilter" placeholder="微信绑定" clearable style="width: 120px" :options="wechatOpts" @update:value="search" />
         <n-button type="primary" size="small" @click="search">查询</n-button>
+        <n-button size="small" @click="resetFilters">重置</n-button>
       </div>
       <div v-if="checkedRowKeys.length" class="batch-bar">
         <span class="batch-count">已勾选 <strong>{{ checkedRowKeys.length }}</strong> 位客户</span>
@@ -34,7 +35,7 @@
         :loading="loading"
         :bordered="false"
         size="small"
-        :scroll-x="1300"
+        :scroll-x="1460"
         :row-key="(r:any)=>r.id"
       />
     </div>
@@ -48,7 +49,7 @@
       <n-alert type="info" :bordered="false" style="margin-bottom: 12px">
         手机号是客户之后微信登录时匹配档案的依据，请务必填写准确。内部新建客户直接生效无需审核；客户标签可不填，等级价格不选默认使用「默认售价」，标签与等级价格互相独立。
       </n-alert>
-      <n-form :model="createForm" label-placement="left" label-width="110">
+      <n-form :model="createForm" label-placement="left" label-width="136">
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="客户名称" required><n-input v-model:value="createForm.name" /></n-form-item></n-gi>
           <n-gi><n-form-item label="手机号" required><n-input v-model:value="createForm.phone" maxlength="11" /></n-form-item></n-gi>
@@ -110,7 +111,7 @@
     </n-modal>
 
     <n-modal v-model:show="editVisible" title="编辑客户" preset="card" style="width: 720px">
-      <n-form :model="form" label-placement="left" label-width="110">
+      <n-form :model="form" label-placement="left" label-width="136">
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="客户名称"><n-input v-model:value="form.name" /></n-form-item></n-gi>
           <n-gi><n-form-item label="手机号"><n-input v-model:value="form.phone" maxlength="11" /></n-form-item></n-gi>
@@ -349,6 +350,16 @@ function statusType(s: string) {
 function search() {
   page.value = 1
   reload()
+}
+
+/** 清空全部筛选条件并重新加载第 1 页 */
+function resetFilters() {
+  keyword.value = ''
+  tagFilter.value = null
+  status.value = null
+  salesFilter.value = null
+  wechatFilter.value = null
+  search()
 }
 
 // 顶部全局搜索跳转或在本页再次选择客户时，同步路由 keyword 到筛选框

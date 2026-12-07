@@ -82,7 +82,7 @@
                   一键确认拿货
                 </n-button>
               </template>
-              <n-data-table size="small" :columns="pickupColumns(group)" :data="group.items" :bordered="false" />
+              <n-data-table size="small" :columns="pickupColumns(group)" :data="group.items" :bordered="false" :scroll-x="1080" />
             </n-card>
           </div>
           <n-empty v-else description="暂无对单拿货记录" style="padding: 40px 0" />
@@ -99,7 +99,7 @@
         :data="receipts"
         :loading="loading"
         :bordered="false"
-        :scroll-x="1200"
+        :scroll-x="1280"
         :row-key="(r: PurchaseReceipt) => r.id"
       />
     </div>
@@ -178,6 +178,7 @@
         <div>本单合计：<strong>¥{{ createTotal.toFixed(2) }}</strong></div>
         <n-space>
           <n-button @click="formItems.push(blank())">添加商品</n-button>
+          <n-button :loading="saving" @click="saveDraft">保存草稿</n-button>
           <n-button type="primary" :loading="saving" @click="save">确认入库</n-button>
         </n-space>
       </n-space>
@@ -185,7 +186,7 @@
 
     <!-- 手动退回供应商弹窗 -->
     <n-modal v-model:show="returnVisible" preset="card" title="手动退回供应商（不联动客户退货）" style="width: 780px; max-width: 96vw">
-      <n-form label-placement="left" label-width="92">
+      <n-form label-placement="left" label-width="100">
         <n-form-item label="目标供应商" required>
           <n-select v-model:value="returnVendorId" :options="realVendorOptions" filterable placeholder="选择退回的供应商" style="width: 320px" />
         </n-form-item>
@@ -253,6 +254,7 @@ import { NButton, NInput, NTag, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { fetchAllPages, productApi, purchaseApi, vendorApi } from '@/api'
 import { allowQtyInput } from '@/utils/quantity'
+import { confirmAction } from '@/utils/confirm'
 import type {
   ProductSKU,
   ProductSPU,
@@ -415,7 +417,7 @@ const columns: DataTableColumns<PurchaseReceipt> = [
   {
     title: '操作',
     key: 'action',
-    width: 140,
+    width: 160,
     render: (row) => {
       if (row.status === 'draft') {
         return h(NButton, { text: true, type: 'primary', onClick: () => confirmDraft(row) }, { default: () => '确认入库' })
@@ -423,10 +425,11 @@ const columns: DataTableColumns<PurchaseReceipt> = [
       if (row.status === 'confirmed' && row.source_type !== 'return') {
         return h(
           'div',
+          { style: 'display:flex;flex-wrap:wrap;gap:4px' },
           row.items.map((item) =>
             h(
               NButton,
-              { text: true, type: 'primary', style: 'margin-right: 6px', onClick: () => openCorrection(row, item) },
+              { text: true, type: 'primary', onClick: () => openCorrection(row, item) },
               { default: () => '更正进价/供应商' },
             ),
           ),
@@ -617,12 +620,12 @@ function requestConfirm(targets: VendorPickupItem[], group: VendorPickupGroup, k
   }
   const totalAmount = targets.reduce((sum, item) => sum + lineAmount(item), 0)
   const rowLoading = rowId !== undefined
-  dialog.warning({
+  confirmAction(dialog, {
     title: '确认拿货',
     content: `确认向【${group.vendor_name}】确认拿货 ${targets.length} 笔，合计 ¥${totalAmount.toFixed(2)}？确认后将自动挂供应商应付并重算订单利润`,
-    positiveText: '确认拿货',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '确认拿货',
+    cancelText: '取消',
+    onConfirm: async () => {
       if (rowLoading) confirmingRows.value[rowId!] = true
       else confirmingGroups.value[key] = true
       try {
@@ -791,6 +794,40 @@ async function save() {
     await purchaseApi.confirm(receipt.id, receipt.version, payment)
     createVisible.value = false
     message.success('采购已入库')
+    await Promise.all([load(), loadPickups()])
+  } finally {
+    saving.value = false
+  }
+}
+
+async function saveDraft() {
+  if (
+    formItems.value.some(
+      (row) =>
+        (row.mode === 'spu' ? !row.spu_id : !row.sku_id) ||
+        Number(row.quantity) <= 0 ||
+        !COST_PATTERN.test(row.unit_cost),
+    )
+  ) {
+    message.warning('请填好商品、数量和实际进价')
+    return
+  }
+  saving.value = true
+  try {
+    await purchaseApi.create({
+      source_type: 'stock',
+      vendor_id: createVendorId.value,
+      remark: createRemark.value.trim() || undefined,
+      items: formItems.value.map((row) => ({
+        spu_id: row.mode === 'spu' ? row.spu_id! : undefined,
+        sku_id: row.mode === 'sku' ? row.sku_id! : null,
+        quantity: row.quantity,
+        unit_cost: row.unit_cost,
+        update_cost: row.mode === 'sku' ? row.update_cost : false,
+      })),
+    })
+    createVisible.value = false
+    message.success('草稿已保存')
     await Promise.all([load(), loadPickups()])
   } finally {
     saving.value = false

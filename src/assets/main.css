@@ -19,6 +19,15 @@
   --success: #16a34a;
   --warning: #ea580c;
 
+  --bg-modal: #ffffff;
+  --primary-border: #c7cdf7;
+  --danger-soft: #fdecec;
+  --danger-border: #fecaca;
+  --warning-soft: #fffbeb;
+  --warning-border: #fde68a;
+  --success-soft: #e7f7ee;
+  --info-soft: #eff6ff;
+
   --radius: 10px;
   --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
 
@@ -49,8 +58,28 @@ html.dark {
   --success: #4ade80;
   --warning: #fb923c;
 
+  --bg-modal: #1f2430;
+  --primary-border: rgba(99, 102, 241, 0.45);
+  --danger-soft: rgba(239, 68, 68, 0.14);
+  --danger-border: rgba(239, 68, 68, 0.35);
+  --warning-soft: rgba(245, 158, 11, 0.14);
+  --warning-border: rgba(245, 158, 11, 0.35);
+  --success-soft: rgba(34, 197, 94, 0.14);
+  --info-soft: rgba(59, 130, 246, 0.16);
+
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
   color-scheme: dark;
+}
+
+/* 深色模式弹窗遮罩与浮层提亮，避免与底层卡片同色透底 */
+html.dark .n-modal-mask {
+  background-color: rgba(0, 0, 0, 0.68);
+}
+html.dark .n-card.n-modal,
+html.dark .n-dialog.n-modal {
+  background-color: var(--bg-modal);
+  border: 1px solid var(--border);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
 }
 
 * { box-sizing: border-box; }

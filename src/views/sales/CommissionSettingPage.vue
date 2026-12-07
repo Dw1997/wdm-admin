@@ -496,6 +496,7 @@ import { NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
 import { Trash } from '@vicons/tabler'
 import { accountApi, categoryApi, financeApi } from '@/api'
 import { formatDate } from '@/utils/format'
+import { confirmAction } from '@/utils/confirm'
 import type {
   Category,
   CommissionSettingChange,
@@ -748,12 +749,12 @@ function guardPending(action: () => void) {
     action()
     return
   }
-  dialog.warning({
+  confirmAction(dialog, {
     title: '有未保存的改动',
     content: `当前销售还有 ${pendingCount.value} 项提成改动未保存，离开后这些改动会丢失。`,
-    positiveText: '放弃并离开',
-    negativeText: '继续编辑',
-    onPositiveClick: () => {
+    confirmText: '放弃并离开',
+    cancelText: '继续编辑',
+    onConfirm: () => {
       pending.value = {}
       action()
       message.info('已放弃未保存的改动')
@@ -779,12 +780,12 @@ function selectSales(s: CommissionSettingSales) {
 function onTabChange(value: string) {
   if (value === tab.value) return
   if (value === 'log' && pendingCount.value) {
-    dialog.warning({
+    confirmAction(dialog, {
       title: '有未保存的改动',
       content: `还有 ${pendingCount.value} 项改动未保存，去「变更记录」会丢掉这些改动。`,
-      positiveText: '放弃并切换',
-      negativeText: '继续编辑',
-      onPositiveClick: () => {
+      confirmText: '放弃并切换',
+      cancelText: '继续编辑',
+      onConfirm: () => {
         pending.value = {}
         tab.value = 'log'
         changePage.value = 1

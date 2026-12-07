@@ -27,6 +27,7 @@
             @update:value="search"
           />
           <n-button type="primary" size="small" @click="search">查询</n-button>
+          <n-button size="small" @click="resetFilters">重置</n-button>
         </div>
         <div v-if="checkedRowKeys.length" class="batch-bar">
           <span class="batch-count">已勾选 <strong>{{ checkedRowKeys.length }}</strong> 个商品</span>
@@ -44,6 +45,7 @@
         size="small"
         :row-key="(r:any)=>r.id"
         :row-props="rowProps"
+        :scroll-x="1220"
         :expanded-row-keys="expandedKeys"
         @update:expanded-row-keys="(k: Array<string | number>) => (expandedKeys = k as number[])"
       />
@@ -138,7 +140,7 @@ const columns = computed<DataTableColumns<ProductSPU>>(() => [
   { type: 'selection', width: 40 },
   { type: 'expand', title: '', width: 48, renderExpand: (row) => renderSkuPanel(row) },
   { title: '编码', key: 'code', width: 170, ellipsis: { tooltip: true }, render: (r) => linkCell(r.code, r) },
-  { title: '商品名称', key: 'name', ellipsis: { tooltip: true }, render: (r) => linkCell(r.name, r) },
+  { title: '商品名称', key: 'name', minWidth: 180, ellipsis: { tooltip: true }, render: (r) => linkCell(r.name, r) },
   { title: '分类', key: 'category_id', width: 180, ellipsis: { tooltip: true }, render: (r) => categoryPathMap.value[r.category_id ?? 0] || '—' },
   { title: 'SKU数量', key: 'sku_count', width: 90, render: (r) => r.sku_count ?? (skuBySpu.value[r.id] || []).length },
   { title: 'SKU默认价格', key: 'sku_price', width: 110, render: (r) => { const s = (skuBySpu.value[r.id] || [])[0]; return s ? `¥${skuDefaultPrice(s).toFixed(2)}` : '—' } },
@@ -192,6 +194,14 @@ function renderSkuPanel(row: ProductSPU) {
 async function search() {
   page.value = 1
   await reload()
+}
+
+/** 清空全部筛选条件并重新加载第 1 页 */
+function resetFilters() {
+  keyword.value = ''
+  filterCategoryId.value = null
+  filterMiniprogram.value = null
+  search()
 }
 
 async function reload() {

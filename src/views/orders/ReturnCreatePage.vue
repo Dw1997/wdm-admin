@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { customerApi, orderApi, returnApi } from '@/api'
 import type { CounterOrder, CounterOrderItem, OrderListItem, ReturnCreateInput, ReturnDisposition, ReturnPreview, ReturnTerms } from '@/types'
 import { returnDispositionLabels, returnRefundLabels } from '@/utils/dict'
+import { confirmAction } from '@/utils/confirm'
 import { useWarningNotifier } from '@/utils/warnings'
 import ReturnTermsFields from './ReturnTermsFields.vue'
 import { printReturnOrder, returnTermsPayload, validReturnFreight } from './returnOrderActions'
@@ -39,7 +40,8 @@ async function searchCustomers(keyword = '') {
   loadingCustomers.value = true
   try {
     const result = await customerApi.list({ keyword, page_size: 30 })
-    if (request === customerRequest) customers.value = result.items.map(c => ({ label: c.name, value: c.id }))
+    const items = Array.isArray(result) ? result : (result?.items ?? [])
+    if (request === customerRequest) customers.value = items.map(c => ({ label: c.name, value: c.id }))
   } catch {
     // 请求错误由统一拦截器提示。
   } finally {
@@ -155,12 +157,12 @@ function askSave(withPrint: boolean) {
     return
   }
   const current = revision
-  dialog.warning({
+  confirmAction(dialog, {
     title: '确认保存退货单',
     content: `管理员保存后立即生效。预计冲原单 ¥${preview.value.original_offset_amount}，${returnRefundLabels[body.refund_method]} ¥${preview.value.refundable_amount}。`,
-    positiveText: withPrint ? '保存并打单' : '确认保存',
-    negativeText: '返回修改',
-    onPositiveClick: () => {
+    confirmText: withPrint ? '保存并打单' : '确认保存',
+    cancelText: '返回修改',
+    onConfirm: () => {
       if (current !== revision || saving.value) return
       void save(body, withPrint)
     },

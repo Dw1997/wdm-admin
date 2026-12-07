@@ -72,6 +72,7 @@ import { NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
 import PromoQrcodeModal from '@/components/PromoQrcodeModal.vue'
 import { actionBar, actionIcon } from '@/components/tableActions'
 import { accountApi, roleApi } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import { formatDate } from '@/utils/format'
 import type { SystemAccount } from '@/types'
 
@@ -254,14 +255,14 @@ async function savePassword() {
 }
 
 function changeStatus(row: SystemAccount) {
-  dialog.warning({
+  confirmAction(dialog, {
     title: row.is_active ? '停用销售' : '启用销售',
     content: row.is_active
       ? `该销售名下有 ${row.customer_count} 个客户。停用后客户将全部归店主，推广码失效；重新启用不会自动转回客户。`
       : '启用后该销售可重新登录，推广码恢复。',
-    positiveText: '确认',
-    negativeText: '取消',
-    onPositiveClick: async () => {
+    confirmText: '确认',
+    cancelText: '取消',
+    onConfirm: async () => {
       await accountApi.update(row.id, { is_active: !row.is_active })
       message.success(row.is_active ? '已停用' : '已启用')
       await load()

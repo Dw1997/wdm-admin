@@ -199,29 +199,29 @@
 
     <!-- 新建 / 编辑模板弹窗 -->
     <n-modal v-model:show="tplModalVisible" :title="editingTemplateId ? '编辑优惠券模板' : '新建优惠券模板'" preset="card" style="width: 540px">
-      <n-form label-placement="left" label-width="100">
-        <n-form-item label="模板名称" required>
+      <n-form ref="tplFormRef" :model="tplForm" :rules="tplRules" label-placement="left" label-width="100">
+        <n-form-item label="模板名称" path="name" required>
           <n-input v-model:value="tplForm.name" placeholder="如：端午满500减30、运费补贴15元" maxlength="64" />
         </n-form-item>
-        <n-form-item label="优惠券类型" required>
+        <n-form-item label="优惠券类型" path="coupon_type" required>
           <n-select v-model:value="tplForm.coupon_type" :options="couponTypeOptions" />
         </n-form-item>
-        <n-form-item label="面额（元）" required>
+        <n-form-item label="面额（元）" path="amount" required>
           <n-input-number v-model:value="tplForm.amount" :min="0.01" :precision="2" style="width: 100%" />
         </n-form-item>
         <n-form-item label="使用门槛">
           <n-input-number v-model:value="tplForm.min_order_amount" :min="0" :precision="2" style="width: 100%" placeholder="0 表示无门槛" />
         </n-form-item>
-        <n-form-item label="有效期方式" required>
+        <n-form-item label="有效期方式" path="validity_type" required>
           <n-radio-group v-model:value="tplForm.validity_type">
             <n-radio value="fixed_days">发放后 N 天内有效</n-radio>
             <n-radio value="fixed_range">固定起止日期</n-radio>
           </n-radio-group>
         </n-form-item>
-        <n-form-item v-if="tplForm.validity_type === 'fixed_days'" label="有效天数" required>
+        <n-form-item v-if="tplForm.validity_type === 'fixed_days'" label="有效天数" path="valid_days" required>
           <n-input-number v-model:value="tplForm.valid_days" :min="1" :max="3650" :precision="0" style="width: 100%" />
         </n-form-item>
-        <n-form-item v-else label="起止日期" required>
+        <n-form-item v-else label="起止日期" path="dateRange" required>
           <n-date-picker v-model:value="tplForm.dateRange" type="daterange" style="width: 100%" />
         </n-form-item>
         <n-form-item label="备注">
@@ -238,7 +238,7 @@
 
     <!-- 发放优惠券弹窗 -->
     <n-modal v-model:show="issueModalVisible" title="发放优惠券" preset="card" style="width: 600px">
-      <n-form label-placement="left" label-width="110">
+      <n-form ref="issueFormRef" :model="issueForm" :rules="issueRules" label-placement="left" label-width="110">
         <n-form-item label="发券方式">
           <n-radio-group v-model:value="issueForm.mode">
             <n-radio value="template">选用已有模板</n-radio>
@@ -247,7 +247,7 @@
         </n-form-item>
 
         <template v-if="issueForm.mode === 'template'">
-          <n-form-item label="选择模板" required>
+          <n-form-item label="选择模板" path="template_id" required>
             <n-select
               v-model:value="issueForm.template_id"
               :options="activeTemplateOptions"
@@ -258,28 +258,28 @@
         </template>
 
         <template v-else>
-          <n-form-item label="券名称" required>
+          <n-form-item label="券名称" path="name" required>
             <n-input v-model:value="issueForm.name" placeholder="如：中秋回馈券、11月运费补贴" maxlength="64" />
           </n-form-item>
-          <n-form-item label="优惠券类型" required>
+          <n-form-item label="优惠券类型" path="coupon_type" required>
             <n-select v-model:value="issueForm.coupon_type" :options="couponTypeOptions" />
           </n-form-item>
-          <n-form-item label="面额（元）" required>
+          <n-form-item label="面额（元）" path="amount" required>
             <n-input-number v-model:value="issueForm.amount" :min="0.01" :precision="2" style="width: 100%" />
           </n-form-item>
           <n-form-item label="使用门槛">
             <n-input-number v-model:value="issueForm.min_order_amount" :min="0" :precision="2" style="width: 100%" placeholder="0 表示无门槛" />
           </n-form-item>
-          <n-form-item label="有效期方式" required>
+          <n-form-item label="有效期方式" path="validity_type" required>
             <n-radio-group v-model:value="issueForm.validity_type">
               <n-radio value="fixed_days">发放后 N 天内有效</n-radio>
               <n-radio value="fixed_range">固定起止日期</n-radio>
             </n-radio-group>
           </n-form-item>
-          <n-form-item v-if="issueForm.validity_type === 'fixed_days'" label="有效天数" required>
+          <n-form-item v-if="issueForm.validity_type === 'fixed_days'" label="有效天数" path="valid_days" required>
             <n-input-number v-model:value="issueForm.valid_days" :min="1" :max="3650" :precision="0" style="width: 100%" />
           </n-form-item>
-          <n-form-item v-else label="起止日期" required>
+          <n-form-item v-else label="起止日期" path="dateRange" required>
             <n-date-picker v-model:value="issueForm.dateRange" type="daterange" style="width: 100%" />
           </n-form-item>
         </template>
@@ -294,7 +294,7 @@
           </n-radio-group>
         </n-form-item>
 
-        <n-form-item v-if="issueForm.target_type === 'customers'" label="选择客户" required>
+        <n-form-item v-if="issueForm.target_type === 'customers'" label="选择客户" path="customer_ids" required>
           <n-select
             v-model:value="issueForm.customer_ids"
             multiple
@@ -307,7 +307,7 @@
             @search="searchCustomers"
           />
         </n-form-item>
-        <n-form-item v-else-if="issueForm.target_type === 'tags'" label="选择标签" required>
+        <n-form-item v-else-if="issueForm.target_type === 'tags'" label="选择标签" path="tag_ids" required>
           <n-select
             v-model:value="issueForm.tag_ids"
             multiple
@@ -316,7 +316,7 @@
             placeholder="将向选中标签下的所有启用客户发券"
           />
         </n-form-item>
-        <n-form-item v-else label="选择等级" required>
+        <n-form-item v-else label="选择等级" path="level_ids" required>
           <n-select
             v-model:value="issueForm.level_ids"
             multiple
@@ -326,7 +326,7 @@
           />
         </n-form-item>
 
-        <n-form-item label="每人发放张数">
+        <n-form-item label="每人发放张数" path="quantity_per_customer">
           <n-input-number v-model:value="issueForm.quantity_per_customer" :min="1" :max="10" :precision="0" style="width: 160px" />
         </n-form-item>
         <n-form-item label="发放备注">
@@ -364,7 +364,7 @@
 <script setup lang="ts">
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { NButton, NSwitch, NTag, NSpace, useMessage, type DataTableColumns } from 'naive-ui'
+import { NButton, NSwitch, NTag, NSpace, useMessage, type DataTableColumns, type FormInst, type FormItemRule, type FormRules } from 'naive-ui'
 import dayjs from 'dayjs'
 import { couponApi, customerApi, customerTagApi, levelApi } from '@/api'
 import type {
@@ -647,6 +647,29 @@ const tplForm = reactive({
   dateRange: null as [number, number] | null,
   remark: '',
 })
+const tplFormRef = ref<FormInst | null>(null)
+const tplRules: FormRules = {
+  name: { required: true, message: '请填写模板名称', trigger: ['input', 'blur'] },
+  coupon_type: { required: true, message: '请选择优惠券类型', trigger: ['change', 'blur'] },
+  amount: {
+    validator: (_rule: FormItemRule, value: number | null) => value != null && Number(value) > 0,
+    message: '请填写大于 0 的面额',
+    trigger: ['input', 'blur', 'change'],
+  },
+  validity_type: { required: true, message: '请选择有效期方式', trigger: ['change', 'blur'] },
+  valid_days: {
+    validator: (_rule: FormItemRule, value: number | null) =>
+      tplForm.validity_type !== 'fixed_days' || (value != null && Number(value) > 0),
+    message: '有效天数需大于 0',
+    trigger: ['input', 'blur', 'change'],
+  },
+  dateRange: {
+    validator: (_rule: FormItemRule, value: [number, number] | null) =>
+      tplForm.validity_type !== 'fixed_range' || !!value,
+    message: '请选择有效期起止日期',
+    trigger: ['change', 'blur'],
+  },
+}
 
 function openTemplateModal(row?: CouponTemplate) {
   if (row) {
@@ -675,6 +698,11 @@ function openTemplateModal(row?: CouponTemplate) {
 }
 
 async function saveTemplate() {
+  try {
+    await tplFormRef.value?.validate()
+  } catch {
+    return
+  }
   if (!tplForm.name.trim()) return message.warning('请填写模板名称')
   if (!tplForm.amount || tplForm.amount <= 0) return message.warning('请填写大于 0 的面额')
   const payload = {
@@ -738,12 +766,64 @@ const issueForm = reactive({
   quantity_per_customer: 1,
   issue_remark: '',
 })
+const issueFormRef = ref<FormInst | null>(null)
+const issueRules: FormRules = {
+  template_id: {
+    validator: (_rule: FormItemRule, value: number | null) => issueForm.mode !== 'template' || value != null,
+    message: '请选择优惠券模板',
+    trigger: ['change', 'blur'],
+  },
+  name: { required: true, message: '请填写券名称', trigger: ['input', 'blur'] },
+  coupon_type: { required: true, message: '请选择优惠券类型', trigger: ['change', 'blur'] },
+  amount: {
+    validator: (_rule: FormItemRule, value: number | null) => value != null && Number(value) > 0,
+    message: '请填写大于 0 的面额',
+    trigger: ['input', 'blur', 'change'],
+  },
+  validity_type: { required: true, message: '请选择有效期方式', trigger: ['change', 'blur'] },
+  valid_days: {
+    validator: (_rule: FormItemRule, value: number | null) =>
+      issueForm.validity_type !== 'fixed_days' || (value != null && Number(value) > 0),
+    message: '有效天数需大于 0',
+    trigger: ['input', 'blur', 'change'],
+  },
+  dateRange: {
+    validator: (_rule: FormItemRule, value: [number, number] | null) =>
+      issueForm.validity_type !== 'fixed_range' || !!value,
+    message: '请选择有效期起止日期',
+    trigger: ['change', 'blur'],
+  },
+  customer_ids: {
+    validator: (_rule: FormItemRule, value: number[]) =>
+      issueForm.target_type !== 'customers' || (Array.isArray(value) && value.length > 0),
+    message: '请至少选择 1 位客户',
+    trigger: ['change', 'blur'],
+  },
+  tag_ids: {
+    validator: (_rule: FormItemRule, value: number[]) =>
+      issueForm.target_type !== 'tags' || (Array.isArray(value) && value.length > 0),
+    message: '请至少选择 1 个客户标签',
+    trigger: ['change', 'blur'],
+  },
+  level_ids: {
+    validator: (_rule: FormItemRule, value: number[]) =>
+      issueForm.target_type !== 'levels' || (Array.isArray(value) && value.length > 0),
+    message: '请至少选择 1 个客户等级',
+    trigger: ['change', 'blur'],
+  },
+  quantity_per_customer: {
+    validator: (_rule: FormItemRule, value: number | null) => value != null && Number(value) > 0,
+    message: '每人发放张数需大于 0',
+    trigger: ['input', 'blur', 'change'],
+  },
+}
 
 async function searchCustomers(query: string) {
   customerSearching.value = true
   try {
     const res = await customerApi.list({ keyword: query || undefined, status: 'active', page: 1, page_size: 30 })
-    customerOptions.value = (res.items || [])
+    const items = Array.isArray(res) ? res : (res?.items ?? [])
+    customerOptions.value = items
       .filter((c: any) => !c.is_system)
       .map((c: any) => ({ label: `${c.name}${c.phone ? ` (${c.phone})` : ''}`, value: c.id }))
   } finally {
@@ -773,6 +853,11 @@ async function openIssueModal(presetTemplateId?: number) {
 }
 
 async function submitIssue() {
+  try {
+    await issueFormRef.value?.validate()
+  } catch {
+    return
+  }
   if (issueForm.mode === 'template' && !issueForm.template_id) {
     return message.warning('请选择优惠券模板')
   }

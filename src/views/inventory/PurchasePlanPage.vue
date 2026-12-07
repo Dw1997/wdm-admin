@@ -328,6 +328,7 @@ import {
   routeTripApi,
   vendorApi,
 } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import type {
   FreightShipment,
   PurchasePlanGroup,
@@ -759,12 +760,13 @@ async function createReceiptsForGroups(groups: PurchasePlanGroup[]) {
       idemKey,
     )
     const count = res.receipts?.length || payloadGroups.length
-    dialog.success({
+    confirmAction(dialog, {
+      type: 'success',
       title: '草稿入库单已生成',
       content: `已生成 ${count} 张草稿入库单，请前往「采购入库」核对实际数量和进价后确认入库。`,
-      positiveText: '前往采购入库',
-      negativeText: '留在当前页',
-      onPositiveClick: () => {
+      confirmText: '前往采购入库',
+      cancelText: '留在当前页',
+      onConfirm: () => {
         router.push('/inventory/purchases')
       },
     })

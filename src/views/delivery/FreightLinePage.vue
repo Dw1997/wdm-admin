@@ -27,7 +27,7 @@
         :loading="loading"
         :bordered="false"
         size="small"
-        :scroll-x="1120"
+        :scroll-x="1240"
         :row-key="(r: FreightLine) => r.id"
       >
         <template #empty>
@@ -48,7 +48,7 @@
       />
     </div>
 
-    <n-modal v-model:show="formVisible" preset="card" :title="form.id ? '编辑物流' : '新建物流'" style="width: 780px; max-width: 95vw" :mask-closable="false">
+    <n-modal v-model:show="formVisible" preset="card" :title="form.id ? '编辑物流' : '新建物流'" style="width: 780px; max-width: 95vw; max-height: 90vh" content-style="overflow-y: auto" :mask-closable="false">
       <n-form label-placement="left" label-width="96">
         <div class="form-grid">
           <n-form-item label="物流名称" required><n-input v-model:value="form.name" maxlength="100" placeholder="如：城南物流 / XX 专线" /></n-form-item>
@@ -56,7 +56,7 @@
           <n-form-item label="司机电话"><n-input v-model:value="form.driver_phone" maxlength="30" placeholder="司机联系电话" /></n-form-item>
           <n-form-item label="司机姓名"><n-input v-model:value="form.driver_name" maxlength="50" placeholder="选填" /></n-form-item>
           <n-form-item label="收货地址" class="full-span"><n-input v-model:value="form.receive_address" maxlength="200" placeholder="物流停靠点 / 货场收货地址" /></n-form-item>
-          <n-form-item label="截单提前">
+          <n-form-item label="截单提前" class="full-span">
             <n-input-number v-model:value="form.cutoff_minutes" :min="0" :precision="0" style="width: 100%" placeholder="留空用系统默认（全班次共用）">
               <template #suffix>分钟</template>
             </n-input-number>
@@ -126,6 +126,7 @@
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { deliveryApi, regionApi } from '@/api'
+import { confirmAction } from '@/utils/confirm'
 import type { FreightLine, FreightLinePayload, RegionNode } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 import { useWarningNotifier } from '@/utils/warnings'
@@ -388,12 +389,12 @@ function removeStop(index: number) {
     form.stops.splice(index, 1)
     return
   }
-  dialog.warning({
+  confirmAction(dialog, {
     title: '移除站点',
     content: `移除「${stop.town_name}」后，该地点的未交车订单仍留在原批次，并标记为“站点已移除”。确认移除？`,
-    positiveText: '确认移除',
-    negativeText: '取消',
-    onPositiveClick: () => form.stops.splice(index, 1),
+    confirmText: '确认移除',
+    cancelText: '取消',
+    onConfirm: () => form.stops.splice(index, 1),
   })
 }
 
@@ -442,12 +443,12 @@ async function save() {
 
 function toggleLine(line: FreightLine) {
   if (line.is_active) {
-    dialog.warning({
+    confirmAction(dialog, {
       title: '停用线路',
       content: '停用后新订单不再匹配这条线路，已有未交车批次仍可交车。确认停用？',
-      positiveText: '确认停用',
-      negativeText: '取消',
-      onPositiveClick: () => updateStatus(line, false),
+      confirmText: '确认停用',
+      cancelText: '取消',
+      onConfirm: () => updateStatus(line, false),
     })
   } else {
     updateStatus(line, true)
