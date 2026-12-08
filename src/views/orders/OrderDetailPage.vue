@@ -425,6 +425,7 @@ import dayjs from 'dayjs'
 import { fetchAllPages, financeApi, orderApi, purchaseApi, vendorApi } from '@/api'
 import type { OrderApprovalRecord, OrderListItem, OrderPaymentRecord, OrderReturnSettlementRecord } from '@/types'
 import { formatDate } from '@/utils/format'
+import { PAYMENT_METHOD } from '@/utils/dict'
 import { copyCanvasImage, downloadCanvasImage, drawOrderReceiptCanvasAsync } from '@/utils/orderReceiptImage'
 import { confirmAction } from '@/utils/confirm'
 import { createDefaultSalesNoteTemplate, loadSalesNoteTemplate, type SalesNoteTemplate } from '@/utils/salesNoteTemplate'
@@ -691,7 +692,7 @@ const paymentColumns: DataTableColumns<OrderPaymentRecord> = [
       ? h(NTag, { type: 'success', size: 'small', bordered: false }, { default: () => '小程序微信支付' })
       : h(NTag, { type: 'default', size: 'small', bordered: false }, { default: () => '线下登记' }),
   },
-  { title: '收款方式', key: 'method', width: 90, render: r => labelOf(paymentMethods, r.method) },
+  { title: '收款方式', key: 'method', width: 90, render: r => PAYMENT_METHOD[r.method as keyof typeof PAYMENT_METHOD] || r.method },
   { title: '本单核销金额', key: 'amount', width: 120, render: r => `¥${money(r.amount)}` },
   { title: '抹零', key: 'rounding_amount', width: 90, render: r => Number(r.rounding_amount || 0) > 0 ? `¥${money(r.rounding_amount)}` : '—' },
   { title: '微信交易单号', key: 'wx_transaction_id', width: 185, ellipsis: { tooltip: true }, render: r => r.wx_transaction_id || '—' },

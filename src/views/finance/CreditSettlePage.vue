@@ -62,6 +62,36 @@
       平完可能出现"余额已 0、某单还欠钱"，属正常（08 §2.2）。
     </n-alert>
 
+    <n-alert
+      v-if="prepayAvailable > 0 || refundablePrepay > 0"
+      type="info"
+      :bordered="false"
+      class="block prepay-bar"
+    >
+      <div class="prepay-bar-inner">
+        <div class="prepay-text">
+          <span v-if="prepayAvailable > 0">
+            该客户有可用预收 <b class="num">{{ formatMoney(prepayAvailable) }}</b><template v-if="refundablePrepay > 0">（其中可退净预收 {{ formatMoney(refundablePrepay) }}）</template>。
+          </span>
+          <span v-else>该客户有可退净预收 <b class="num">{{ formatMoney(refundablePrepay) }}</b>。</span>
+          预收抵扣只核销账单不重复减往来余额；线下退还后登记退还即可将余额归零。
+        </div>
+        <div class="prepay-actions">
+          <n-button
+            v-if="prepayAvailable > 0 && bills.length > 0"
+            type="primary"
+            size="small"
+            @click="openOffset"
+          >
+            预收抵扣账单
+          </n-button>
+          <n-button v-if="refundablePrepay > 0" size="small" @click="openRefund">
+            退还预收（线下登记）
+          </n-button>
+        </div>
+      </div>
+    </n-alert>
+
     <div class="grid">
       <div class="left">
         <div class="card-section bills-card">
@@ -263,6 +293,150 @@
       </div>
     </div>
 
+    <n-modal
+      v-model:show="offsetShow"
+      preset="card"
+      title="预收抵扣账单"
+      style="width: 520px; max-width: 92vw"
+      :mask-closable="!offsetSubmitting"
+    >
+      <div class="prepay-modal">
+        <div class="pm-row">
+          <span>可用预收余额</span>
+          <b class="num">{{ formatMoney(prepayAvailable) }}</b>
+        </div>
+        <div class="pm-row">
+          <span>{{ offsetMode === 'selected' ? '已勾选账单待核销' : '全部未结清待核销' }}</span>
+          <b class="num">{{ formatMoney(offsetTargetTotal) }}</b>
+        </div>
+        <div class="pm-row strong">
+          <span>本次可抵扣上限</span>
+          <b class="num">{{ formatMoney(offsetMax) }}</b>
+        </div>
+
+        <div class="field">
+          <label>抵扣范围</label>
+          <n-radio-group v-model:value="offsetMode">
+            <n-space>
+              <n-radio value="selected" :disabled="!selected.length">按勾选账单抵扣</n-radio>
+              <n-radio value="auto">按最早送达日自动抵扣</n-radio>
+            </n-space>
+          </n-radio-group>
+        </div>
+
+        <div class="field">
+          <label>抵扣金额 <em>默认按上限，可改小</em></label>
+          <n-input-number
+            v-model:value="offsetAmount"
+            :min="0.01"
+            :max="offsetMax"
+            :precision="2"
+            :show-button="false"
+            placeholder="0.00"
+            style="width: 100%"
+          >
+            <template #prefix>¥</template>
+          </n-input-number>
+        </div>
+
+        <div class="field">
+          <label>备注 <em>选填</em></label>
+          <n-input
+            v-model:value="offsetRemark"
+            type="textarea"
+            :rows="2"
+            placeholder="如：使用历史预收余额抵扣"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="modal-footer">
+          <n-button :disabled="offsetSubmitting" @click="offsetShow = false">取消</n-button>
+          <n-button
+            type="primary"
+            :loading="offsetSubmitting"
+            :disabled="!(offsetAmount && offsetAmount > 0)"
+            @click="submitOffset"
+          >
+            确认抵扣
+          </n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <n-modal
+      v-model:show="refundShow"
+      preset="card"
+      title="退还预收（线下登记）"
+      style="width: 520px; max-width: 92vw"
+      :mask-closable="!refundSubmitting"
+    >
+      <div class="prepay-modal">
+        <n-alert type="warning" :bordered="false" class="pm-tip">
+          请先通过微信 / 支付宝 / 现金实际打款退回买家，再在此登记平账。登记后客户往来余额将回正 / 归零。
+        </n-alert>
+
+        <div class="pm-row">
+          <span>可退净预收</span>
+          <b class="num">{{ formatMoney(refundablePrepay) }}</b>
+        </div>
+
+        <div class="field">
+          <label>退还金额 <em>上限为可退净预收</em></label>
+          <n-input-number
+            v-model:value="refundAmount"
+            :min="0.01"
+            :max="refundablePrepay"
+            :precision="2"
+            :show-button="false"
+            placeholder="0.00"
+            style="width: 100%"
+          >
+            <template #prefix>¥</template>
+          </n-input-number>
+        </div>
+
+        <div class="field">
+          <label>退还方式</label>
+          <n-radio-group v-model:value="refundMethod">
+            <n-space>
+              <n-radio v-for="m in refundMethods" :key="m.value" :value="m.value">{{ m.label }}</n-radio>
+            </n-space>
+          </n-radio-group>
+        </div>
+
+        <div class="field">
+          <label>退还时间 <em>默认当前，可回填历史</em></label>
+          <n-date-picker v-model:value="refundPaidAt" type="datetime" style="width: 100%" />
+        </div>
+
+        <div class="field">
+          <label>备注 <em>选填</em></label>
+          <n-input
+            v-model:value="refundRemark"
+            type="textarea"
+            :rows="2"
+            placeholder="如：微信转账退回多收款"
+          />
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="modal-footer">
+          <n-button :disabled="refundSubmitting" @click="refundShow = false">取消</n-button>
+          <n-button
+            type="primary"
+            :loading="refundSubmitting"
+            :disabled="!(refundAmount && refundAmount > 0)"
+            @click="submitRefund"
+          >
+            确认登记退还
+          </n-button>
+        </div>
+      </template>
+    </n-modal>
+
     <LedgerDrawer
       v-model:show="ledgerShow"
       :customer-id="customerId"
@@ -278,7 +452,7 @@ import { NButton, NCheckbox, NTag, useMessage, type DataTableColumns } from 'nai
 import { financeApi } from '@/api'
 import { formatDate, formatMoney } from '@/utils/format'
 import LedgerDrawer from '@/components/LedgerDrawer.vue'
-import type { Bill, BillSummary, PaymentPayload } from '@/types'
+import type { Bill, BillSummary, PaymentPayload, PrepayOffsetPayload, PrepayRefundPayload } from '@/types'
 
 const props = defineProps<{ customerId: number }>()
 const router = useRouter()
@@ -478,6 +652,130 @@ const submitHint = computed(() => {
   if (hasRound) return `平掉 ${n} 张（含抹零 ${formatMoney(effectiveRounding.value)}）`
   return `平掉 ${n} 张${hasPart ? '（含部分付款）' : '（全部结清）'}`
 })
+
+/* ---------- 预收余额处理（抵扣 / 退还） ---------- */
+const prepayAvailable = computed(() => Number(summary.value?.prepay_available || 0))
+const refundablePrepay = computed(() => Number(summary.value?.refundable_prepay || 0))
+
+const offsetShow = ref(false)
+const offsetSubmitting = ref(false)
+const offsetMode = ref<'selected' | 'auto'>('auto')
+const offsetAmount = ref<number | null>(null)
+const offsetRemark = ref('')
+
+const offsetTargetTotal = computed(() =>
+  offsetMode.value === 'selected' && selected.value.length ? selectedTotal.value : billsTotal.value,
+)
+const offsetMax = computed(() => round2(Math.min(prepayAvailable.value, offsetTargetTotal.value)))
+
+watch(offsetMode, () => {
+  offsetAmount.value = offsetMax.value > 0 ? offsetMax.value : null
+})
+
+function openOffset() {
+  offsetMode.value = selected.value.length ? 'selected' : 'auto'
+  offsetAmount.value = offsetMax.value > 0 ? offsetMax.value : null
+  offsetRemark.value = ''
+  offsetShow.value = true
+}
+
+/** 按勾选账单（送达日正序）分配抵扣额：单笔不超待核销，合计等于 amount */
+function buildOffsetAllocations(amount: number) {
+  let left = round2(amount)
+  const lines: { order_id: number; amount: number }[] = []
+  for (const bill of selectedBills.value) {
+    if (left <= 0.001) break
+    const pending = Number(bill.pending_amount)
+    const take = round2(Math.min(left, pending))
+    if (take <= 0) continue
+    lines.push({ order_id: bill.order_id, amount: take })
+    left = round2(left - take)
+  }
+  return lines
+}
+
+async function submitOffset() {
+  const amount = round2(Number(offsetAmount.value || 0))
+  if (amount <= 0) {
+    message.warning('请输入抵扣金额')
+    return
+  }
+  const payload: PrepayOffsetPayload = {
+    amount,
+    remark: offsetRemark.value.trim() || undefined,
+  }
+  if (offsetMode.value === 'selected' && selectedBills.value.length) {
+    payload.allocations = buildOffsetAllocations(amount)
+  }
+  offsetSubmitting.value = true
+  try {
+    const res = await financeApi.prepayOffset(props.customerId, payload)
+    const closed = res.allocations.filter((a) => a.closed).length
+    resultBar.value =
+      `已用预收抵扣 ${res.allocations.length} 张账单（结清 ${closed} 张），` +
+      `核销合计 ${formatMoney(res.allocated_total)}，往来余额不变。`
+    message.success('预收抵扣已提交')
+    offsetShow.value = false
+    selected.value = []
+    await loadBills()
+  } catch (e: any) {
+    message.error(e?.response?.data?.message || '提交失败')
+  } finally {
+    offsetSubmitting.value = false
+  }
+}
+
+const refundShow = ref(false)
+const refundSubmitting = ref(false)
+const refundAmount = ref<number | null>(null)
+const refundMethod = ref<'wechat' | 'alipay' | 'cash' | 'other'>('wechat')
+const refundPaidAt = ref<number>(Date.now())
+const refundRemark = ref('')
+const refundMethods = [
+  { label: '微信', value: 'wechat' as const },
+  { label: '支付宝', value: 'alipay' as const },
+  { label: '现金', value: 'cash' as const },
+  { label: '其他', value: 'other' as const },
+]
+
+function openRefund() {
+  refundAmount.value = refundablePrepay.value > 0 ? refundablePrepay.value : null
+  refundMethod.value = 'wechat'
+  refundPaidAt.value = Date.now()
+  refundRemark.value = ''
+  refundShow.value = true
+}
+
+async function submitRefund() {
+  const amount = round2(Number(refundAmount.value || 0))
+  if (amount <= 0) {
+    message.warning('请输入退还金额')
+    return
+  }
+  if (amount > refundablePrepay.value + 0.001) {
+    message.warning('退还金额不能超过可退净预收')
+    return
+  }
+  refundSubmitting.value = true
+  try {
+    const res = await financeApi.prepayRefund(props.customerId, {
+      amount,
+      method: refundMethod.value,
+      paid_at: new Date(refundPaidAt.value).toISOString(),
+      remark: refundRemark.value.trim() || undefined,
+    })
+    resultBar.value =
+      `已登记预收退还 ${formatMoney(res.amount)}（${methodLabel(res.method)}），` +
+      `客户往来余额 ${formatMoney(res.balance_before)} → ${formatMoney(res.balance_after)}`
+    message.success('预收退还已登记')
+    refundShow.value = false
+    await loadBills()
+  } catch (e: any) {
+    message.error(e?.response?.data?.message || '提交失败')
+  } finally {
+    refundSubmitting.value = false
+  }
+}
 
 /* ---------- 交互 ---------- */
 function onReceived() {
@@ -732,6 +1030,32 @@ onMounted(loadBills)
 .block { margin-bottom: 12px; flex-shrink: 0; }
 .spacer { flex: 1; }
 .num { font-variant-numeric: tabular-nums; }
+
+/* 预收余额处理条 */
+.prepay-bar :deep(.n-alert-body) { width: 100%; }
+.prepay-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.prepay-text { flex: 1; min-width: 220px; line-height: 1.6; }
+.prepay-text b { color: var(--text-1); }
+.prepay-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+/* 预收抵扣 / 退还弹窗 */
+.prepay-modal { display: flex; flex-direction: column; gap: 12px; }
+.pm-tip { margin-bottom: 0; }
+.pm-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.pm-row.strong { font-weight: 600; color: var(--text-1); }
+.pm-row b { font-size: 14px; color: var(--text-1); }
+.modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
 
 .badges {
   display: flex;

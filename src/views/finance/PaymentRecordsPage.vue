@@ -102,6 +102,7 @@ const methodOptions = [
   { label: '支付宝', value: 'alipay' },
   { label: '现金', value: 'cash' },
   { label: '其他', value: 'other' },
+  { label: '预收抵扣', value: 'prepay' },
 ]
 
 function money(val: number | string | null | undefined): string {
@@ -137,8 +138,24 @@ const columns: DataTableColumns<PaymentRecordItem> = [
   {
     title: '实收金额',
     key: 'amount',
-    width: 110,
-    render: (r) => h('strong', { style: 'color:#15803d' }, `¥${money(r.amount)}`),
+    width: 150,
+    render: (r) => {
+      // 预收抵扣：payment.amount 恒为 0，展示核销合计才不令人困惑
+      if (r.kind === 'prepay_offset') {
+        const total = (r.allocations || []).reduce((s, a) => s + Number(a.amount), 0)
+        return h(NSpace, { size: 6, align: 'center' }, {
+          default: () => [
+            h(NTag, { type: 'info', size: 'small', bordered: false }, { default: () => '预收抵扣' }),
+            h('strong', { style: 'color:#15803d' }, `¥${money(total)}`),
+          ],
+        })
+      }
+      // 退还：保持负号 / 红色退款样式
+      if (r.kind === 'refund') {
+        return h('strong', { style: 'color:#dc2626' }, `-¥${money(Math.abs(Number(r.amount || 0)))}`)
+      }
+      return h('strong', { style: 'color:#15803d' }, `¥${money(r.amount)}`)
+    },
   },
   {
     title: '抹零',

@@ -81,6 +81,9 @@ import type {
   PaymentPayload,
   PaymentRecordItem,
   PaymentResult,
+  PrepayOffsetPayload,
+  PrepayRefundPayload,
+  PrepayRefundResult,
   CommissionRow,
   CommissionSummary,
   CommissionSettleResult,
@@ -507,6 +510,16 @@ export const financeApi = {
     get<BillsResponse>(`/finance/customers/${customerId}/bills`),
   createPayment: (payload: PaymentPayload) =>
     post<PaymentResult>('/finance/payments', payload, {
+      headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+    }),
+  // 预收抵扣未结清已送达订单（只核销账单，不改往来余额）
+  prepayOffset: (customerId: number, data: PrepayOffsetPayload) =>
+    post<PaymentResult>(`/finance/customers/${customerId}/prepay-offset`, data, {
+      headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+    }),
+  // 预收线下退还登记（线下已实际打款后退回买家，这里补账平账）
+  prepayRefund: (customerId: number, data: PrepayRefundPayload) =>
+    post<PrepayRefundResult>(`/finance/customers/${customerId}/prepay-refund`, data, {
       headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
     }),
   payments: (q: {

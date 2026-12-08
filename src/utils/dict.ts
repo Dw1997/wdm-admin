@@ -29,6 +29,7 @@ export const PAYMENT_METHOD: Record<PaymentMethod, string> = {
   cash: '现金',
   bank: '对公转账',
   other: '其他',
+  prepay: '预收抵扣',
 }
 
 export const CUSTOMER_STATUS: Record<CustomerStatus, { label: string; type: 'primary' | 'success' | 'warning' | 'info' | 'danger' }> = {

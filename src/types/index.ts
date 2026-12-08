@@ -461,7 +461,7 @@ export type OrderStatus =
   | 'completed'
   | 'cancelled'
 
-export type PaymentMethod = 'online' | 'credit' | 'wechat' | 'alipay' | 'cash' | 'bank' | 'other'
+export type PaymentMethod = 'online' | 'credit' | 'wechat' | 'alipay' | 'cash' | 'bank' | 'other' | 'prepay'
 
 export interface OrderItem {
   product_id: number
@@ -2535,6 +2535,10 @@ export interface Bill {
 
 export interface BillSummary extends AccountRow {
   last_payment_method: string | null
+  /** 可用预收：可用来抵扣未结清账单的预收余额（不重复减往来余额） */
+  prepay_available: string
+  /** 可退净预收：扣掉退货挂账与未送达预收后，可线下退还并登记归零的余额 */
+  refundable_prepay: string
 }
 
 export interface BillsResponse {
@@ -2588,6 +2592,33 @@ export interface PaymentResult {
   balance_after: string
   allocations: PaymentAllocationResult[]
   warnings: ApiWarning[]
+}
+
+/** POST /finance/customers/{id}/prepay-offset：用可用预收核销未结清已送达订单（不改往来余额） */
+export interface PrepayOffsetPayload {
+  amount: number
+  /** 传了 = 按单抵扣（合计须等于 amount）；不传 = 按送达日自动抵扣 */
+  allocations?: { order_id: number; amount: number }[]
+  occurred_at?: string
+  remark?: string
+}
+
+/** POST /finance/customers/{id}/prepay-refund：线下已实际退款后补登记平账 */
+export interface PrepayRefundPayload {
+  amount: number
+  method: 'wechat' | 'alipay' | 'cash' | 'other'
+  paid_at?: string
+  remark?: string
+}
+
+export interface PrepayRefundResult {
+  payment_id: number
+  customer_id: number
+  amount: string
+  method: string
+  paid_at: string
+  balance_before: string
+  balance_after: string
 }
 
 
