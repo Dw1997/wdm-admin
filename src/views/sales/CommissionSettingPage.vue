@@ -108,7 +108,7 @@
                 v-model:value="categoryId"
                 size="small"
                 clearable
-                filterable
+                filterable :filter="pinyinSelectFilter"
                 placeholder="全部分类"
                 :options="categoryOptions"
                 style="width: 150px"
@@ -495,6 +495,7 @@ import { computed, h, onMounted, ref } from 'vue'
 import { NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
 import { Trash } from '@vicons/tabler'
 import { accountApi, categoryApi, financeApi } from '@/api'
+import { matchAnyPinyin, pinyinSelectFilter } from '@/utils/pinyin'
 import { formatDate } from '@/utils/format'
 import { confirmAction } from '@/utils/confirm'
 import type {
@@ -519,7 +520,7 @@ const visibleSales = computed(() => {
   const kw = salesKeyword.value.trim()
   if (!kw) return salesList.value
   return salesList.value.filter(
-    (s) => s.sales_name.includes(kw) || String(s.sales_id) === kw,
+    (s) => matchAnyPinyin([s.sales_name, String(s.sales_id)], kw),
   )
 })
 

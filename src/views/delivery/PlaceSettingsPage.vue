@@ -66,7 +66,7 @@
             <n-input v-model:value="form.name" maxlength="100" placeholder="如：城北自送线 / 东区专线" />
           </n-form-item>
           <n-form-item label="默认负责人">
-            <n-select v-model:value="form.default_owner_id" :options="ownerOptions" clearable filterable placeholder="留空默认店家" />
+            <n-select v-model:value="form.default_owner_id" :options="ownerOptions" clearable filterable :filter="pinyinSelectFilter" placeholder="留空默认店家" />
           </n-form-item>
           <n-form-item label="备注">
             <n-input v-model:value="form.remark" maxlength="200" placeholder="选填，如发车说明" />
@@ -81,7 +81,7 @@
           <n-select
             v-model:value="newStopId"
             :options="availableStopOptions"
-            filterable
+            filterable :filter="pinyinSelectFilter"
             clearable
             placeholder="搜索并选择途径地点（县城 / 乡镇）"
             style="width: 320px"
@@ -146,6 +146,7 @@ import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, regionApi, routeTripApi } from '@/api'
 import { confirmAction } from '@/utils/confirm'
+import { matchAnyPinyin, pinyinSelectFilter } from '@/utils/pinyin'
 import type { RegionNode, RouteScheduleType, RouteStopOrigin, RouteTemplate, RouteTemplateSavePayload } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
@@ -245,14 +246,11 @@ const availableStopOptions = computed<SelectOption[]>(() => {
 })
 
 const filteredTemplates = computed(() => {
-  const kw = keyword.value.trim().toLowerCase()
+  const kw = keyword.value.trim()
   return templates.value.filter((t) => {
     if (statusFilter.value === 'active' && !t.is_active) return false
     if (statusFilter.value === 'inactive' && t.is_active) return false
-    if (kw) {
-      const hay = `${t.name} ${t.stops_text} ${t.remark || ''}`.toLowerCase()
-      if (!hay.includes(kw)) return false
-    }
+    if (kw && !matchAnyPinyin([t.name, t.stops_text, t.remark], kw)) return false
     return true
   })
 })

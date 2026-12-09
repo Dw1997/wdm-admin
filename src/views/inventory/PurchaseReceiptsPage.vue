@@ -25,7 +25,7 @@
         <n-select
           v-model:value="pickupVendorId"
           :options="realVendorOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           clearable
           placeholder="筛选供应商"
           style="width: 190px"
@@ -45,8 +45,8 @@
       <div v-else class="filter-bar">
         <n-select v-model:value="sourceFilter" :options="sourceOptions" clearable placeholder="全部类型" style="width: 150px" @update:value="resetPage" />
         <n-select v-model:value="statusFilter" :options="statusOptions" clearable placeholder="全部状态" style="width: 130px" @update:value="resetPage" />
-        <n-select v-model:value="vendorFilter" :options="vendorFilterOptions" filterable clearable placeholder="筛选供应商" style="width: 190px" @update:value="resetPage" />
-        <n-select v-model:value="spuFilter" :options="spuOptions" filterable clearable placeholder="筛选商品 (SPU)" style="width: 220px" @update:value="resetPage" />
+        <n-select v-model:value="vendorFilter" :options="vendorFilterOptions" filterable :filter="pinyinSelectFilter" clearable placeholder="筛选供应商" style="width: 190px" @update:value="resetPage" />
+        <n-select v-model:value="spuFilter" :options="spuOptions" filterable :filter="pinyinSelectFilter" clearable placeholder="筛选商品 (SPU)" style="width: 220px" @update:value="resetPage" />
         <n-date-picker v-model:value="dateRange" type="daterange" clearable @update:value="resetPage" />
         <n-button @click="load">刷新</n-button>
       </div>
@@ -129,7 +129,7 @@
     <n-modal v-model:show="createVisible" preset="card" title="采购入库（产地 / 本地市场进货）" style="width: 820px; max-width: 96vw">
       <n-form label-placement="left" label-width="92">
         <n-form-item label="供应商">
-          <n-select v-model:value="createVendorId" :options="vendorFilterOptions" filterable style="width: 320px" />
+          <n-select v-model:value="createVendorId" :options="vendorFilterOptions" filterable :filter="pinyinSelectFilter" style="width: 320px" />
           <span style="margin-left: 12px; color: #888; font-size: 12px">选具体供应商将记应付；选“自己进货”不记应付</span>
         </n-form-item>
         <n-form-item label="备注">
@@ -148,14 +148,14 @@
           v-if="row.mode === 'spu'"
           v-model:value="row.spu_id"
           :options="spuOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="选择商品 (SPU，按基础单位)"
         />
         <n-select
           v-else
           v-model:value="row.sku_id"
           :options="skuOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="选择具体规格 (SKU)"
         />
         <n-input v-model:value="row.quantity" placeholder="数量" :allow-input="allowQtyInput(true)" />
@@ -188,7 +188,7 @@
     <n-modal v-model:show="returnVisible" preset="card" title="手动退回供应商（不联动客户退货）" style="width: 780px; max-width: 96vw">
       <n-form label-placement="left" label-width="100">
         <n-form-item label="目标供应商" required>
-          <n-select v-model:value="returnVendorId" :options="realVendorOptions" filterable placeholder="选择退回的供应商" style="width: 320px" />
+          <n-select v-model:value="returnVendorId" :options="realVendorOptions" filterable :filter="pinyinSelectFilter" placeholder="选择退回的供应商" style="width: 320px" />
         </n-form-item>
         <n-form-item label="退货原因">
           <n-input v-model:value="returnRemark" placeholder="如：次日收检车内退货后退回市场卖家" />
@@ -206,14 +206,14 @@
           v-if="row.mode === 'spu'"
           v-model:value="row.spu_id"
           :options="spuOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="选择商品 (SPU)"
         />
         <n-select
           v-else
           v-model:value="row.sku_id"
           :options="skuOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="选择规格 (SKU)"
         />
         <n-input v-model:value="row.quantity" placeholder="退货数量" :allow-input="allowQtyInput(true)" />
@@ -234,7 +234,7 @@
         <n-select
           v-model:value="correctVendorId"
           :options="correctSourceType === 'order' ? realVendorOptions : vendorFilterOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="供应商"
         />
         <n-input v-model:value="correctCost" placeholder="更正后的实际进价" />
@@ -249,6 +249,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { NButton, NInput, NTag, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'

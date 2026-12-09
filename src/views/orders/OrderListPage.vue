@@ -8,7 +8,7 @@
       <div class="filter-grid">
         <div class="filter-item date-filter"><label>下单日期与时间</label><n-date-picker v-model:value="dateRange" type="datetimerange" clearable format="yyyy-MM-dd HH:mm" /></div>
         <div class="filter-item keyword"><label>订单号 / 客户 / 手机号</label><n-input v-model:value="filters.keyword" clearable placeholder="输入关键词" @keyup.enter="search" /></div>
-        <div class="filter-item"><label>客户</label><n-select v-model:value="filters.customer_id" :options="customerOptions" clearable filterable placeholder="全部客户" /></div>
+        <div class="filter-item"><label>客户</label><n-select v-model:value="filters.customer_id" :options="customerOptions" clearable filterable :filter="pinyinSelectFilter" placeholder="全部客户" /></div>
         <div class="filter-item"><label>销售</label><n-select v-model:value="filters.sales_id" :options="salesOptions" clearable placeholder="全部销售" /></div>
         <div class="filter-item"><label>来源</label><n-select v-model:value="filters.source" :options="sourceOptions" clearable placeholder="全部来源" /></div>
         <div class="filter-item"><label>送货方式</label><n-select v-model:value="filters.delivery_mode" :options="deliveryOptions" clearable placeholder="全部方式" /></div>
@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NTag, type DataTableColumns, type SelectOption } from 'naive-ui'

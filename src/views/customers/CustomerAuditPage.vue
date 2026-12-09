@@ -40,13 +40,13 @@
           <n-select v-model:value="approveForm.level_id" :options="levelOpts" placeholder="请选择客户等级（默认预选默认售价）" />
         </n-form-item>
         <n-form-item label="客户标签">
-          <n-select v-model:value="approveForm.tag_id" clearable filterable :options="tagOpts" placeholder="选填，未实地考察可不填" />
+          <n-select v-model:value="approveForm.tag_id" clearable filterable :filter="pinyinSelectFilter" :options="tagOpts" placeholder="选填，未实地考察可不填" />
         </n-form-item>
         <n-form-item label="归属销售">
-          <n-select v-model:value="approveForm.sales_id" clearable filterable :options="salesOpts" placeholder="不选则保持当前归属；无归属时归店家" />
+          <n-select v-model:value="approveForm.sales_id" clearable filterable :filter="pinyinSelectFilter" :options="salesOpts" placeholder="不选则保持当前归属；无归属时归店家" />
         </n-form-item>
         <n-form-item label="介绍人">
-          <n-select v-model:value="approveForm.referrer_customer_id" clearable filterable :options="referrerOpts" placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券" />
+          <n-select v-model:value="approveForm.referrer_customer_id" clearable filterable :filter="pinyinSelectFilter" :options="referrerOpts" placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券" />
         </n-form-item>
         <n-form-item label="线上支付">
           <div style="display: flex; align-items: center; gap: 10px">
@@ -80,6 +80,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, customerTagApi, levelApi } from '@/api'

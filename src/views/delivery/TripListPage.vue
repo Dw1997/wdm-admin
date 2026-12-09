@@ -25,7 +25,7 @@
           <n-button :type="quick === 'week' ? 'primary' : 'default'" @click="applyQuick('week')">近 7 天</n-button>
         </n-button-group>
         <n-select v-model:value="statuses" multiple :options="statusOptions" :max-tag-count="2" clearable placeholder="状态" style="width: 220px" />
-        <n-select v-model:value="ownerId" :options="ownerOptions" clearable filterable placeholder="负责人" style="width: 130px" />
+        <n-select v-model:value="ownerId" :options="ownerOptions" clearable filterable :filter="pinyinSelectFilter" placeholder="负责人" style="width: 130px" />
         <n-input v-model:value="keyword" clearable placeholder="出车名称 / 负责人" style="width: 170px" @keyup.enter="search" />
         <n-button type="primary" :loading="loading" @click="search">查询</n-button>
         <n-button @click="reset">重置</n-button>
@@ -74,6 +74,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {

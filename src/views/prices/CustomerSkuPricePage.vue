@@ -9,7 +9,7 @@
           v-model:value="filterCustomerId"
           :options="customerOptions"
           clearable
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="按客户筛选"
           style="width: 240px"
           @update:value="loadPrices"
@@ -33,7 +33,7 @@
     <n-modal v-model:show="showCreate" preset="card" title="新增客户专属价" style="width: 480px">
       <n-form label-placement="left" label-width="90">
         <n-form-item label="客户" required>
-          <n-select v-model:value="form.customer_id" :options="customerOptions" filterable placeholder="选择客户" />
+          <n-select v-model:value="form.customer_id" :options="customerOptions" filterable :filter="pinyinSelectFilter" placeholder="选择客户" />
         </n-form-item>
         <n-form-item label="商品" required>
           <n-select
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, computed, onMounted } from 'vue'
 import {
   NInputNumber, NSelect, NDataTable, useMessage, useDialog,

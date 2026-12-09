@@ -30,7 +30,7 @@
           <div class="field-item span-4">
             <label class="field-label">商品分类</label>
             <!-- 单选 n-cascader 的 value 是叶子分类 id（非路径数组），直接绑定 form.category_id -->
-            <n-cascader
+            <n-cascader filterable :filter="pinyinCascaderFilter"
               v-model:value="form.category_id"
               :options="cascaderOptions"
               size="small"
@@ -54,7 +54,7 @@
               v-model:value="form.supplier_id"
               :options="supplierOptions"
               size="small"
-              filterable
+              filterable :filter="pinyinSelectFilter"
               :placeholder="form.supply_mode === 'temp_pick' ? '请选择同市场拿货供应商（必填）' : '不选则默认自营（0）'"
               clearable
             />
@@ -349,6 +349,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinCascaderFilter, pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog, type UploadFileInfo } from 'naive-ui'

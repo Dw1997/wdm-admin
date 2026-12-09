@@ -143,10 +143,10 @@
           </n-radio-group>
         </n-form-item>
         <n-form-item v-if="rescheduleForm.target === 'trip'" label="目标趟次">
-          <n-select v-model:value="rescheduleForm.trip_id" :options="tripOptions" filterable placeholder="选择 planned 趟次" />
+          <n-select v-model:value="rescheduleForm.trip_id" :options="tripOptions" filterable :filter="pinyinSelectFilter" placeholder="选择 planned 趟次" />
         </n-form-item>
         <n-form-item v-if="rescheduleForm.target === 'freight'" label="物流线路">
-          <n-select v-model:value="rescheduleForm.freight_line_id" :options="freightLineOptions" filterable clearable placeholder="按客户送货乡镇匹配" />
+          <n-select v-model:value="rescheduleForm.freight_line_id" :options="freightLineOptions" filterable :filter="pinyinSelectFilter" clearable placeholder="按客户送货乡镇匹配" />
         </n-form-item>
         <n-form-item label="原因">
           <n-input v-model:value="rescheduleForm.reason" type="textarea" :rows="2" placeholder="选填，写审计" />
@@ -174,6 +174,7 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { matchAnyPinyin, pinyinSelectFilter } from '@/utils/pinyin'
 import {
   NButton, NDropdown, NInput, NProgress, NTag,
   useDialog, useMessage,
@@ -260,9 +261,7 @@ const allDeliveredZero = computed(() => deliverRows.value.length > 0 && deliverR
 
 const filteredCalls = computed(() => calls.value.filter((row) => {
   if (callResultFilter.value !== 'all' && row.call_result !== callResultFilter.value) return false
-  const keyword = callKeyword.value.trim().toLowerCase()
-  if (!keyword) return true
-  return [row.customer_name, row.customer_phone || '', row.region_name].some((value) => value.toLowerCase().includes(keyword))
+  return matchAnyPinyin([row.customer_name, row.customer_phone, row.region_name], callKeyword.value)
 }))
 const callGroups = computed(() => {
   const groups: { seq: number; regionName: string; items: CallListCustomer[]; all: CallListCustomer[]; called: number }[] = []
@@ -287,9 +286,7 @@ const callGroups = computed(() => {
 const filteredOrders = computed(() => orders.value.filter((order) => {
   if (orderStatusFilter.value !== 'all' && order.status !== orderStatusFilter.value) return false
   if (onlyPending.value && !['pending', 'delivering'].includes(order.status)) return false
-  const keyword = orderKeyword.value.trim().toLowerCase()
-  if (!keyword) return true
-  return [order.order_no, order.customer_name, order.customer_phone || ''].some((value) => value.toLowerCase().includes(keyword))
+  return matchAnyPinyin([order.order_no, order.customer_name, order.customer_phone], orderKeyword.value)
 }))
 
 const summaryRows = computed<SummaryRow[]>(() => {
@@ -307,9 +304,9 @@ const summaryRows = computed<SummaryRow[]>(() => {
   return Array.from(map.values()).sort((a, b) => a.spuName.localeCompare(b.spuName))
 })
 const filteredSummary = computed(() => {
-  const keyword = summaryKeyword.value.trim().toLowerCase()
+  const keyword = summaryKeyword.value.trim()
   if (!keyword) return summaryRows.value
-  return summaryRows.value.filter((row) => `${row.spuName} ${row.skuSpec}`.toLowerCase().includes(keyword))
+  return summaryRows.value.filter((row) => matchAnyPinyin([row.spuName, row.skuSpec], keyword))
 })
 
 function statusMeta(status: RouteTrip['status']) {

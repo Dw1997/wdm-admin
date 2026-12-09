@@ -144,6 +144,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { matchAnyPinyin } from '@/utils/pinyin'
 import { use } from 'echarts/core'
 import { BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
@@ -176,7 +177,7 @@ const showCommissionHelp = ref(false)
 let requestId = 0
 
 const filteredSales = computed(() => accounts.value.filter(account =>
-  (account.real_name || account.username).includes(keyword.value.trim()),
+  matchAnyPinyin([account.real_name, account.username], keyword.value),
 ))
 const selectedAccount = computed(() => accounts.value.find(account => account.id === selectedId.value) || null)
 const trendOption = computed<EChartsOption>(() => ({

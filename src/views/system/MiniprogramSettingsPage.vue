@@ -71,6 +71,7 @@ import { h, ref, computed, watch, onMounted } from 'vue'
 import { NSwitch, NTag, useMessage, useDialog, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, systemSettingApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { formatPhone } from '@/utils/format'
+import { matchAnyPinyin } from '@/utils/pinyin'
 import { confirmAction } from '@/utils/confirm'
 import type { AdminCustomer, SystemSettingItem } from '@/types'
 
@@ -150,15 +151,13 @@ const onCount = computed(() => customers.value.filter((c) => c.online_pay_enable
 const offCount = computed(() => totalCount.value - onCount.value)
 
 const filteredCustomers = computed(() => {
-  const kw = keyword.value.trim().toLowerCase()
+  const kw = keyword.value.trim()
   return customers.value.filter((c) => {
     const enabled = c.online_pay_enabled ?? true
     if (payFilter.value === 'on' && !enabled) return false
     if (payFilter.value === 'off' && enabled) return false
     if (!kw) return true
-    return [c.name, c.phone, c.contact_name]
-      .filter(Boolean)
-      .some((field) => String(field).toLowerCase().includes(kw))
+    return matchAnyPinyin([c.name, c.phone, c.contact_name], kw)
   })
 })
 

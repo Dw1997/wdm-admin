@@ -9,7 +9,7 @@
         <n-tab-pane name="credit" tab="客户额度">
           <div class="filter-bar">
             <n-input v-model:value="keyword" placeholder="客户名称 / 手机号" clearable style="width: 220px" @keyup.enter="search" />
-            <n-select v-model:value="salesFilter" placeholder="归属销售" clearable filterable style="width: 160px" :options="salesOpts" @update:value="search" />
+            <n-select v-model:value="salesFilter" placeholder="归属销售" clearable filterable :filter="pinyinSelectFilter" style="width: 160px" :options="salesOpts" @update:value="search" />
             <n-select v-model:value="levelFilter" placeholder="客户等级" clearable style="width: 160px" :options="levelOpts" @update:value="search" />
             <n-select v-model:value="sourceFilter" placeholder="额度来源" clearable style="width: 140px" :options="sourceOpts" @update:value="search" />
             <n-button type="primary" size="small" @click="search">查询</n-button>
@@ -144,6 +144,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, creditApplicationApi, levelApi, fetchAllPages, PAGE_SIZE } from '@/api'

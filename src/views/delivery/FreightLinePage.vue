@@ -12,7 +12,7 @@
       <div class="filter-bar">
         <n-input v-model:value="keyword" clearable placeholder="物流名称 / 收货地址 / 车牌 / 司机" style="width: 240px" @keyup.enter="search" />
         <n-select v-model:value="statusFilter" clearable placeholder="状态" style="width: 130px" :options="statusOptions" @update:value="search" />
-        <n-select v-model:value="townFilter" clearable filterable placeholder="途径地点（县城 / 乡镇）" style="width: 220px" :options="stopOptions" @update:value="search" />
+        <n-select v-model:value="townFilter" clearable filterable :filter="pinyinSelectFilter" placeholder="途径地点（县城 / 乡镇）" style="width: 220px" :options="stopOptions" @update:value="search" />
         <n-button type="primary" size="small" @click="search">查询</n-button>
         <n-button size="small" @click="resetFilters">重置</n-button>
       </div>
@@ -91,7 +91,7 @@
 
         <n-divider title-placement="left">途径地点（县城 / 乡镇）</n-divider>
         <div class="stop-tools">
-          <n-select v-model:value="newStopId" :options="availableStopOptions" filterable clearable placeholder="添加县城或乡镇（精确匹配）" style="width: 280px" />
+          <n-select v-model:value="newStopId" :options="availableStopOptions" filterable :filter="pinyinSelectFilter" clearable placeholder="添加县城或乡镇（精确匹配）" style="width: 280px" />
           <n-button type="primary" secondary :disabled="!newStopId" @click="addStop">添加</n-button>
           <span class="stop-total">共 {{ form.stops.length }} 个站点 · 覆盖 {{ totalCustomers }} 位客户</span>
         </div>
@@ -123,6 +123,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { deliveryApi, regionApi } from '@/api'

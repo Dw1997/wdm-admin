@@ -43,7 +43,7 @@
             </div>
           </td>
           <td>¥{{ money(row.costPrice) }}</td>
-          <td><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId || row.purchaseConfirmed" filterable /></td>
+          <td><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId || row.purchaseConfirmed" filterable :filter="pinyinSelectFilter" /></td>
           <td>¥{{ lineAmount(row) }}</td>
           <td class="profit">¥{{ lineProfit(row) }}</td>
           <td><n-button text type="error" :disabled="row.purchaseConfirmed || row.returnedQty > 0" @click="rows.splice(index, 1)">删除</n-button></td>
@@ -66,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, onMounted, ref } from 'vue'
 import { fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
 import { allowQtyInput } from '@/utils/quantity'

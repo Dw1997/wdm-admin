@@ -10,9 +10,9 @@
       </div>
       <div class="filter-bar">
         <n-input v-model:value="keyword" placeholder="客户名称 / 手机号" clearable style="width: 220px" @keyup.enter="search" />
-        <n-select v-model:value="tagFilter" placeholder="客户标签" clearable filterable style="width: 150px" :options="tagOpts" @update:value="search" />
+        <n-select v-model:value="tagFilter" placeholder="客户标签" clearable filterable :filter="pinyinSelectFilter" style="width: 150px" :options="tagOpts" @update:value="search" />
         <n-select v-model:value="status" placeholder="状态" clearable style="width: 130px" :options="statusOpts" @update:value="search" />
-        <n-select v-model:value="salesFilter" placeholder="归属销售" clearable filterable style="width: 150px" :options="salesOpts" @update:value="search" />
+        <n-select v-model:value="salesFilter" placeholder="归属销售" clearable filterable :filter="pinyinSelectFilter" style="width: 150px" :options="salesOpts" @update:value="search" />
         <n-select v-model:value="wechatFilter" placeholder="微信绑定" clearable style="width: 120px" :options="wechatOpts" @update:value="search" />
         <n-button type="primary" size="small" @click="search">查询</n-button>
         <n-button size="small" @click="resetFilters">重置</n-button>
@@ -61,7 +61,7 @@
         <n-grid :cols="2" :x-gap="16">
           <n-gi>
             <n-form-item label="客户标签">
-              <n-select v-model:value="createForm.tag_id" clearable filterable :options="activeTagOpts" placeholder="选填，单选（与等级价格无关）" />
+              <n-select v-model:value="createForm.tag_id" clearable filterable :filter="pinyinSelectFilter" :options="activeTagOpts" placeholder="选填，单选（与等级价格无关）" />
             </n-form-item>
           </n-gi>
           <n-gi>
@@ -73,12 +73,12 @@
         <n-grid :cols="2" :x-gap="16">
           <n-gi>
             <n-form-item label="归属销售">
-              <n-select v-model:value="createForm.sales_id" filterable :options="salesOpts" placeholder="默认归自己（自来客）" />
+              <n-select v-model:value="createForm.sales_id" filterable :filter="pinyinSelectFilter" :options="salesOpts" placeholder="默认归自己（自来客）" />
             </n-form-item>
           </n-gi>
           <n-gi>
             <n-form-item label="关联供应商">
-              <n-select v-model:value="createForm.vendor_id" clearable filterable :options="vendorOpts" placeholder="既是供应商又是客户时关联（用于抵账）" />
+              <n-select v-model:value="createForm.vendor_id" clearable filterable :filter="pinyinSelectFilter" :options="vendorOpts" placeholder="既是供应商又是客户时关联（用于抵账）" />
             </n-form-item>
           </n-gi>
         </n-grid>
@@ -86,7 +86,7 @@
           <n-select
             v-model:value="createForm.referrer_customer_id"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             :options="referrerOpts"
             placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券"
           />
@@ -140,12 +140,12 @@
           <n-gi><n-form-item label="联系电话"><n-input v-model:value="form.contact_phone" /></n-form-item></n-gi>
         </n-grid>
         <n-grid :cols="2" :x-gap="16">
-          <n-gi><n-form-item label="客户标签"><n-select v-model:value="form.tag_id" clearable filterable :options="tagOpts" placeholder="选填，单选" /></n-form-item></n-gi>
+          <n-gi><n-form-item label="客户标签"><n-select v-model:value="form.tag_id" clearable filterable :filter="pinyinSelectFilter" :options="tagOpts" placeholder="选填，单选" /></n-form-item></n-gi>
           <n-gi><n-form-item label="状态"><n-select v-model:value="form.status" :options="statusOpts" /></n-form-item></n-gi>
         </n-grid>
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="生效额度"><span>¥{{ Number(form.effective_credit_limit || 0).toLocaleString() }}</span><span style="margin-left: 8px; color: #999">在「客户额度」页设置</span></n-form-item></n-gi>
-          <n-gi><n-form-item label="关联供应商"><n-select v-model:value="form.vendor_id" clearable filterable :options="vendorOpts" placeholder="选填，用于两本账抵账" /></n-form-item></n-gi>
+          <n-gi><n-form-item label="关联供应商"><n-select v-model:value="form.vendor_id" clearable filterable :filter="pinyinSelectFilter" :options="vendorOpts" placeholder="选填，用于两本账抵账" /></n-form-item></n-gi>
         </n-grid>
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="邀请码"><n-input v-model:value="form.invite_code" /></n-form-item></n-gi>
@@ -185,7 +185,7 @@
       <n-form label-placement="left" label-width="90">
         <n-form-item label="已选客户"><span>共 {{ checkedRowKeys.length }} 位</span></n-form-item>
         <n-form-item label="客户标签">
-          <n-select v-model:value="batchTagId" clearable filterable :options="activeTagOpts" placeholder="选择标签（留空表示清空所选客户标签）" />
+          <n-select v-model:value="batchTagId" clearable filterable :filter="pinyinSelectFilter" :options="activeTagOpts" placeholder="选择标签（留空表示清空所选客户标签）" />
         </n-form-item>
       </n-form>
       <template #footer>
@@ -210,6 +210,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'

@@ -4,7 +4,7 @@
     <div class="card-section toolbar-card">
       <div class="toolbar-row">
         <div class="filter-bar">
-          <n-cascader
+          <n-cascader filterable :filter="pinyinCascaderFilter"
             v-model:value="categoryPath"
             :options="categoryOptions"
             clearable
@@ -253,6 +253,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinCascaderFilter } from '@/utils/pinyin'
 import { ref, computed, onMounted } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { productApi, categoryApi, PAGE_SIZE } from '@/api'

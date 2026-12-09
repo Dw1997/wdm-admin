@@ -26,7 +26,7 @@
               v-model:value="filters.customer_id"
               :options="customerOptions"
               clearable
-              filterable
+              filterable :filter="pinyinSelectFilter"
               placeholder="全部客户"
             />
           </div>
@@ -36,7 +36,7 @@
               v-model:value="filters.sales_id"
               :options="salesOptions"
               clearable
-              filterable
+              filterable :filter="pinyinSelectFilter"
               placeholder="全部销售"
             />
           </div>
@@ -281,6 +281,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'

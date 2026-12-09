@@ -27,7 +27,7 @@
           <n-select
             v-model:value="form.level_id"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             :options="levelOpts"
             placeholder="不选则默认使用「默认售价」"
           />
@@ -49,6 +49,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {

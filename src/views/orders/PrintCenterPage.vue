@@ -74,7 +74,7 @@
                 v-model:value="filters.tripId"
                 :options="tripOptions"
                 clearable
-                filterable
+                filterable :filter="pinyinSelectFilter"
                 size="small"
                 placeholder="全部"
               />
@@ -85,7 +85,7 @@
                 v-model:value="filters.shipmentId"
                 :options="shipmentOptions"
                 clearable
-                filterable
+                filterable :filter="pinyinSelectFilter"
                 size="small"
                 placeholder="全部"
               />
@@ -190,7 +190,7 @@
                   v-model:value="tripId"
                   :options="tripOptions"
                   size="small"
-                  filterable
+                  filterable :filter="pinyinSelectFilter"
                   placeholder="选择趟次"
                   @update:value="onScopeTrip"
                 />
@@ -204,7 +204,7 @@
                   v-model:value="shipmentId"
                   :options="shipmentOptions"
                   size="small"
-                  filterable
+                  filterable :filter="pinyinSelectFilter"
                   placeholder="选择批次"
                   @update:value="onScopeShipment"
                 />
@@ -380,6 +380,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'

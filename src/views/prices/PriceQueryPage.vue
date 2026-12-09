@@ -8,7 +8,7 @@
         <n-select
           v-model:value="customerId"
           :options="customerOptions"
-          filterable
+          filterable :filter="pinyinSelectFilter"
           clearable
           placeholder="选择客户（必选）"
           style="width: 240px"
@@ -77,6 +77,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, computed, onMounted } from 'vue'
 import {
   NDataTable, NDescriptions, NDescriptionsItem, NTag,

@@ -321,7 +321,7 @@
     <n-modal v-model:show="purchaseVisible" preset="card" :title="purchaseItem?.purchase_receipt_id ? '更正拿货' : '确认拿货'" style="width: 520px; max-width: 95vw">
       <div v-if="purchaseItem" class="purchase-form">
         <label>商品<n-input :value="`${purchaseItem.spu_name} ${purchaseItem.sku_spec}`" readonly /></label>
-        <label>本次拿货供应商<n-select v-model:value="purchaseSupplierId" :options="supplierOptions" :disabled="!purchaseItem.purchase_receipt_id" filterable /></label>
+        <label>本次拿货供应商<n-select v-model:value="purchaseSupplierId" :options="supplierOptions" :disabled="!purchaseItem.purchase_receipt_id" filterable :filter="pinyinSelectFilter" /></label>
         <label>实际进价<n-input v-model:value="purchaseCost" placeholder="每个销售规格的进价，最多 4 位小数" /></label>
         <template v-if="!purchaseItem.purchase_receipt_id && purchaseSupplierId > 0">
           <label>本次已付款<n-input v-model:value="purchasePaid" placeholder="留空表示尚未付款" /></label>
@@ -418,6 +418,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NInput, NTag, useMessage, type DataTableColumns } from 'naive-ui'

@@ -33,7 +33,7 @@
                 <n-select
                   v-model:value="form.template_id"
                   :options="templateOptions"
-                  filterable
+                  filterable :filter="pinyinSelectFilter"
                   placeholder="请选择一条自送路线"
                   style="flex: 1"
                   @update:value="onTemplateChange"
@@ -46,7 +46,7 @@
             </n-form-item>
 
             <n-form-item label="负责人" required>
-              <n-select v-model:value="form.owner_id" :options="ownerOptions" filterable placeholder="选择负责人" />
+              <n-select v-model:value="form.owner_id" :options="ownerOptions" filterable :filter="pinyinSelectFilter" placeholder="选择负责人" />
             </n-form-item>
 
             <n-form-item label="出车名称">
@@ -161,6 +161,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, type SelectOption } from 'naive-ui'

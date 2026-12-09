@@ -17,7 +17,7 @@
             :options="tripOptions"
             placeholder="选择出车趟次"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             size="small"
             style="width: 240px"
             @update:value="loadPreview"
@@ -29,7 +29,7 @@
             :options="shipmentOptions"
             placeholder="选择物流批次"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             size="small"
             style="width: 240px"
             @update:value="loadPreview"
@@ -50,7 +50,7 @@
             :options="vendorFilterOptions"
             placeholder="全部供应商"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             size="small"
             style="width: 180px"
             @update:value="loadPreview"
@@ -250,7 +250,7 @@
                     :value="getOverrideSupplier(item, group.supplier_id)"
                     :options="vendorOverrideOptions"
                     size="small"
-                    filterable
+                    filterable :filter="pinyinSelectFilter"
                     style="width: 145px"
                     @update:value="(v: number) => onOverrideSupplier(item, v)"
                   />
@@ -281,7 +281,7 @@
           <n-select
             v-model:value="correctForm.vendor_id"
             :options="vendorOnlyOptions"
-            filterable
+            filterable :filter="pinyinSelectFilter"
             placeholder="选择供应商"
           />
         </n-form-item>
@@ -318,6 +318,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'

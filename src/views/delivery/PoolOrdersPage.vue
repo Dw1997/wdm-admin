@@ -43,7 +43,7 @@
           v-model:value="freightLineFilter"
           :options="freightLineOptions"
           clearable
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="筛选物流路线"
           style="width: 190px"
           @update:value="search"
@@ -54,7 +54,7 @@
           key-field="id"
           label-field="name"
           children-field="children"
-          filterable
+          filterable :filter="pinyinTreeFilter"
           clearable
           placeholder="送货地点"
           style="width: 170px"
@@ -70,7 +70,7 @@
           v-model:value="salesId"
           :options="salesOptions"
           clearable
-          filterable
+          filterable :filter="pinyinSelectFilter"
           placeholder="归属销售"
           style="width: 140px"
         />
@@ -171,7 +171,7 @@
             <n-select
               v-model:value="dispatchForm.freight_line_id"
               :options="activeFreightLineOptions"
-              filterable
+              filterable :filter="pinyinSelectFilter"
               placeholder="选择启用的物流路线"
               @update:value="onDispatchLineChange"
             />
@@ -215,7 +215,7 @@
             <n-select
               v-model:value="dispatchForm.trip_id"
               :options="plannedTripOptions"
-              filterable
+              filterable :filter="pinyinSelectFilter"
               placeholder="选择计划中的出车趟次"
             />
           </n-form-item>
@@ -413,6 +413,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter, pinyinTreeFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NTag, useDialog, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'

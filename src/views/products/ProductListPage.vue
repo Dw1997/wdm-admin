@@ -6,7 +6,7 @@
         <div class="filter-bar">
           <n-input v-model:value="keyword" placeholder="搜索商品名称 / 编码" clearable style="width: 240px" @keyup.enter="search" />
           <!-- 分类筛选：GET /spus?category_id= 含子孙分类，单选 n-cascader 的值为标量 id -->
-          <n-cascader
+          <n-cascader filterable :filter="pinyinCascaderFilter"
             v-model:value="filterCategoryId"
             :options="categoryCascaderOptions"
             clearable
@@ -57,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinCascaderFilter } from '@/utils/pinyin'
 import { h, ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDataTable, NTag, useMessage, type DataTableColumns } from 'naive-ui'

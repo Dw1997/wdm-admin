@@ -9,7 +9,7 @@
         </n-input>
       </div>
       <n-tree :data="treeData" key-field="id" label-field="name" children-field="children" block-line expand-on-click
-        :pattern="pattern" :render-label="renderLabel" />
+        :pattern="pattern" :filter="pinyinTreeFilter" :render-label="renderLabel" />
     </div>
     <n-modal v-model:show="editVisible" :title="form.id ? '编辑分类' : '新建分类'" preset="card" style="width: 500px">
       <n-form :model="form" label-placement="left" label-width="100">
@@ -21,6 +21,8 @@
             label-field="name"
             children-field="children"
             clearable
+            filterable
+            :filter="pinyinTreeFilter"
             default-expand-all
             placeholder="不选择则为一级分类"
           />
@@ -52,6 +54,7 @@ import { Search } from '@vicons/tabler'
 import { categoryApi, uploadApi } from '@/api'
 import type { Category } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
+import { pinyinTreeFilter } from '@/utils/pinyin'
 
 const treeData = ref<Category[]>([])
 const keyword = ref('')

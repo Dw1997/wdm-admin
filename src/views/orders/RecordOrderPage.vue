@@ -105,7 +105,7 @@
                     <n-button size="tiny" text type="primary" tabindex="-1">改全部</n-button>
                   </template>
                   <div class="batch-supplier-pop">
-                    <n-select :value="null" :options="supplierOptions" size="small" filterable placeholder="选择供应商应用到全部" @update:value="applySupplierToAll" />
+                    <n-select :value="null" :options="supplierOptions" size="small" filterable :filter="pinyinSelectFilter" placeholder="选择供应商应用到全部" @update:value="applySupplierToAll" />
                   </div>
                 </n-popover>
               </div>
@@ -142,7 +142,7 @@
                 </div>
               </td>
               <td class="money-cell"><n-input v-model:value="row.costPrice" :disabled="!row.skuId" :allow-input="allowQtyInput(true)" @blur="confirmCost(row)" /></td>
-              <td class="supplier-cell"><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId" filterable placeholder="选择供应商" /></td>
+              <td class="supplier-cell"><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId" filterable :filter="pinyinSelectFilter" placeholder="选择供应商" /></td>
               <td class="money-cell text-cell">¥{{ lineAmount(row) }}</td><td class="money-cell text-cell">¥{{ lineProfit(row) }}</td>
               <td class="op-cell"><n-button v-if="row.skuId" text type="error" @click="removeRow(index)">删除</n-button></td>
             </tr>
@@ -173,6 +173,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import dayjs from 'dayjs'

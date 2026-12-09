@@ -1,4 +1,5 @@
 // 顶部全局搜索的功能索引：只收录 src/router/index.ts 已挂载的页面，以及 MainLayout 提供的快捷操作
+import { matchAnyPinyin } from '@/utils/pinyin'
 
 export type SearchFeatureAction = 'change-password' | 'toggle-theme'
 
@@ -392,14 +393,12 @@ export function getSearchFeatures(isAdmin: boolean): SearchFeatureItem[] {
   return isAdmin ? SEARCH_FEATURES : SEARCH_FEATURES.filter((item) => !item.adminOnly)
 }
 
-/** 空格分词多关键词 AND 匹配，大小写不敏感，覆盖 label / group / description / keywords / path */
+/** 空格分词多关键词 AND 匹配，大小写不敏感，覆盖 label / group / description / keywords / path 及其拼音首字母 */
 export function matchSearchFeature(item: SearchFeatureItem, query: string): boolean {
-  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (!tokens.length) return true
-  const haystack = [item.label, item.group, item.description, item.path ?? '', ...item.keywords]
-    .join(' ')
-    .toLowerCase()
-  return tokens.every((token) => haystack.includes(token))
+  return matchAnyPinyin(
+    [item.label, item.group, item.description, item.path ?? '', ...item.keywords],
+    query,
+  )
 }
 
 export interface SearchFeatureOption {

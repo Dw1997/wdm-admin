@@ -180,6 +180,7 @@ import { computed, h, onMounted, ref } from 'vue'
 import { NButton, NTag, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { fetchAllPages, vendorApi } from '@/api'
+import { matchAnyPinyin } from '@/utils/pinyin'
 import type { LedgerOffset, Vendor, VendorAccount, VendorLedgerEntry } from '@/types'
 
 const message = useMessage()
@@ -229,16 +230,11 @@ const vendorTypeTagType: Record<string, 'info' | 'success' | 'warning'> = {
 }
 
 const filteredVendors = computed(() => {
-  const kw = vendorKeyword.value.trim().toLowerCase()
+  const kw = vendorKeyword.value.trim()
   return vendors.value.filter((v) => {
     if (vendorTypeFilter.value && v.type !== vendorTypeFilter.value) return false
     if (!kw) return true
-    return (
-      v.name.toLowerCase().includes(kw) ||
-      (v.phone || '').includes(kw) ||
-      (v.contact_name || '').toLowerCase().includes(kw) ||
-      (v.contact_phone || '').includes(kw)
-    )
+    return matchAnyPinyin([v.name, v.phone, v.contact_name, v.contact_phone], kw)
   })
 })
 

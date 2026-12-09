@@ -251,7 +251,7 @@
             <n-select
               v-model:value="issueForm.template_id"
               :options="activeTemplateOptions"
-              filterable
+              filterable :filter="pinyinSelectFilter"
               placeholder="请选择启用中的优惠券模板"
             />
           </n-form-item>
@@ -311,7 +311,7 @@
           <n-select
             v-model:value="issueForm.tag_ids"
             multiple
-            filterable
+            filterable :filter="pinyinSelectFilter"
             :options="tagOptions"
             placeholder="将向选中标签下的所有启用客户发券"
           />
@@ -320,7 +320,7 @@
           <n-select
             v-model:value="issueForm.level_ids"
             multiple
-            filterable
+            filterable :filter="pinyinSelectFilter"
             :options="levelOptions"
             placeholder="将向选中等级下的所有启用客户发券"
           />
@@ -362,6 +362,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NSwitch, NTag, NSpace, useMessage, type DataTableColumns, type FormInst, type FormItemRule, type FormRules } from 'naive-ui'

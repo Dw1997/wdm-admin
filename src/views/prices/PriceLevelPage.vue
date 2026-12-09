@@ -106,7 +106,7 @@
             v-model:value="levelForm.applicable_tag_ids"
             multiple
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             :options="tagOpts"
             placeholder="选填，可多选，仅作人工参考不限制客户绑定"
           />
@@ -143,7 +143,7 @@
             v-model:value="previewForm.sku_id"
             :options="allSkuOptions"
             clearable
-            filterable
+            filterable :filter="pinyinSelectFilter"
             placeholder="不选则按等级默认规则"
           />
         </n-form-item>
@@ -168,6 +168,7 @@
 <script setup lang="ts">
 import { h, ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { matchAnyPinyin, pinyinSelectFilter } from '@/utils/pinyin'
 import {
   NButton, NInput, NInputNumber, NSelect, NDataTable, NTag, useMessage, useDialog,
   type DataTableColumns, type SelectOption,
@@ -540,11 +541,11 @@ function removeSkuRule(row: SkuRuleRow) {
 }
 
 const filteredSkuRows = computed(() => {
-  const kw = skuKeyword.value.trim().toLowerCase()
+  const kw = skuKeyword.value.trim()
   if (!kw) return skuRows.value
   return skuRows.value.filter((row) => {
     const name = spuMap.value.get(row.sku.spu_id)?.name || ''
-    return name.toLowerCase().includes(kw) || specsText(row.sku).toLowerCase().includes(kw)
+    return matchAnyPinyin([name, specsText(row.sku)], kw)
   })
 })
 

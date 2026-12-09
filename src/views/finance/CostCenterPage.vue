@@ -148,7 +148,7 @@
             v-model:value="form.categoryId"
             :options="manualCategoryOptions"
             placeholder="选择类别"
-            filterable
+            filterable :filter="pinyinSelectFilter"
           />
         </n-form-item>
         <n-form-item label="金额">
@@ -181,6 +181,7 @@
 </template>
 
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, h, onMounted, reactive, ref } from 'vue'
 import { NTag, useDialog, useMessage, type DataTableColumns } from 'naive-ui'
 import { actionBar, actionIcon } from '@/components/tableActions'

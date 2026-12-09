@@ -13,10 +13,10 @@
           @clear="resetPage"
         />
         <n-date-picker v-model:value="dateRange" type="daterange" clearable style="width: 240px" @update:value="resetPage" />
-        <n-select v-model:value="filterType" placeholder="目标类型" clearable filterable style="width: 150px" :options="TARGET_OPTIONS" @update:value="resetPage" />
-        <n-select v-model:value="filterAction" placeholder="操作类型" clearable filterable style="width: 140px" :options="ACTION_OPTIONS" @update:value="resetPage" />
+        <n-select v-model:value="filterType" placeholder="目标类型" clearable filterable :filter="pinyinSelectFilter" style="width: 150px" :options="TARGET_OPTIONS" @update:value="resetPage" />
+        <n-select v-model:value="filterAction" placeholder="操作类型" clearable filterable :filter="pinyinSelectFilter" style="width: 140px" :options="ACTION_OPTIONS" @update:value="resetPage" />
         <n-select v-model:value="filterRole" placeholder="角色" clearable style="width: 110px" :options="ROLE_OPTIONS" @update:value="onRoleChange" />
-        <n-select v-model:value="filterUser" placeholder="操作人" clearable filterable style="width: 160px" :options="userOpts" @update:value="resetPage" />
+        <n-select v-model:value="filterUser" placeholder="操作人" clearable filterable :filter="pinyinSelectFilter" style="width: 160px" :options="userOpts" @update:value="resetPage" />
         <n-button type="primary" size="small" @click="resetPage">查询</n-button>
         <n-button size="small" @click="resetAll">重置</n-button>
       </div>
@@ -131,6 +131,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, onMounted, computed } from 'vue'
 import { NTag, NButton, type DataTableColumns, type DataTableSortState } from 'naive-ui'
 import dayjs from 'dayjs'
