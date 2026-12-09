@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   NButton, NEllipsis, NProgress, NTag,
@@ -315,6 +315,12 @@ function openCancel(row: RouteTrip) {
 onMounted(async () => {
   if (route.query.saved) page.value = 1
   await Promise.all([loadOwners(), load()])
+})
+
+watch(() => route.query.saved, (saved) => {
+  if (route.path !== '/delivery/trips' || !saved) return
+  page.value = 1
+  void load()
 })
 </script>
 

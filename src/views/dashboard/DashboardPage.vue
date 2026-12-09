@@ -493,18 +493,32 @@ async function manualRefresh() {
 }
 
 let timer: ReturnType<typeof setInterval> | undefined
-onMounted(() => {
-  loadOverview(false, false)
-  loadAudits(false)
-  loadCharts(false)
+
+function startAutoRefresh() {
+  if (timer) return
   timer = setInterval(() => {
     if (document.hidden) return
     loadOverview(false, true)
     loadAudits(true)
     loadCharts(true)
   }, AUTO_REFRESH_MS)
+}
+
+function stopAutoRefresh() {
+  if (!timer) return
+  clearInterval(timer)
+  timer = undefined
+}
+
+onMounted(() => {
+  loadOverview(false, false)
+  loadAudits(false)
+  loadCharts(false)
+  startAutoRefresh()
 })
-onBeforeUnmount(() => timer && clearInterval(timer))
+onActivated(() => startAutoRefresh())
+onDeactivated(() => stopAutoRefresh())
+onBeforeUnmount(() => stopAutoRefresh())
 
 // ---------- 待审核卡片辅助 ----------
 function formatWaitingHours(hours: number): string {

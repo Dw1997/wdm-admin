@@ -184,6 +184,7 @@ function onSearch() {
 watch(
   () => route.query.keyword,
   () => {
+    if (route.path !== '/suppliers/list') return
     const next = typeof route.query.keyword === 'string' ? route.query.keyword : ''
     if (next === filters.keyword) return
     filters.keyword = next

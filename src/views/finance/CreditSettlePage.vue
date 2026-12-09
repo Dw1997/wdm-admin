@@ -27,7 +27,7 @@
         </div>
       </div>
 
-      <div class="kpis">
+      <div class="kpis" :class="{ 'has-return-credit': returnCreditAmount > 0 }">
         <div class="kpi main">
           <div class="k">当前欠款</div>
           <div class="v num" :class="{ prepaid: balance < 0 }">
@@ -39,6 +39,11 @@
           <div class="k">未结清合计</div>
           <div class="v num">{{ formatMoney(billsTotal) }}</div>
           <div class="d">{{ bills.length }} 张账单 · 本页平账上限</div>
+        </div>
+        <div v-if="returnCreditAmount > 0" class="kpi">
+          <div class="k">退货挂账（可抵/可退）</div>
+          <div class="v num warn-amt">{{ formatMoney(returnCreditAmount) }}</div>
+          <div class="d">未结清 − 退货挂账 = 欠款</div>
         </div>
         <div class="kpi">
           <div class="k">逾期金额</div>
@@ -57,9 +62,25 @@
       {{ resultBar }}
     </n-alert>
 
-    <n-alert v-if="Number(summary?.return_credit_amount) > 0" type="warning" :bordered="false" class="block">
-      退货挂账待抵 {{ formatMoney(summary?.return_credit_amount) }}，不会自动抵扣账单，需要在「退货平单」处理。
-      平完可能出现"余额已 0、某单还欠钱"，属正常（08 §2.2）。
+    <n-alert v-if="returnCreditAmount > 0" type="warning" :bordered="false" class="block prepay-bar">
+      <div class="prepay-bar-inner">
+        <div class="prepay-text">
+          该客户有退货挂账待抵 <b class="num">{{ formatMoney(returnCreditAmount) }}</b>（已从「当前欠款」扣减，但未平入具体账单，因此「当前欠款」小于「未结清合计」）。可在此直接抵扣未结清账单，或转为线下退款。
+        </div>
+        <div v-if="canSettleReturn" class="prepay-actions">
+          <n-button
+            v-if="bills.length > 0"
+            type="primary"
+            size="small"
+            @click="openReturnSettle('offset')"
+          >
+            退货抵扣账单
+          </n-button>
+          <n-button size="small" @click="openReturnSettle('refund')">
+            挂账转线下退款
+          </n-button>
+        </div>
+      </div>
     </n-alert>
 
     <n-alert
@@ -442,6 +463,14 @@
       :customer-id="customerId"
       :customer-name="summary?.name || ''"
     />
+
+    <ReturnSettleDrawer
+      v-model:show="returnSettleShow"
+      :customer-id="customerId"
+      :customer-name="summary?.name || ''"
+      :initial-mode="returnSettleMode"
+      @settled="onReturnSettled"
+    />
   </div>
 </template>
 
@@ -450,13 +479,32 @@ import { computed, h, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NCheckbox, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import { financeApi } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import { formatDate, formatMoney } from '@/utils/format'
 import LedgerDrawer from '@/components/LedgerDrawer.vue'
+import ReturnSettleDrawer from '@/views/orders/ReturnSettleDrawer.vue'
 import type { Bill, BillSummary, PaymentPayload, PrepayOffsetPayload, PrepayRefundPayload } from '@/types'
 
 const props = defineProps<{ customerId: number }>()
 const router = useRouter()
+const auth = useAuthStore()
 const message = useMessage()
+
+const canSettleReturn = computed(
+  () => auth.user?.role === 'admin' || Boolean(auth.user?.permissions?.some((p) => p === '*' || p === 'return.settle')),
+)
+const returnCreditAmount = computed(() => Number(summary.value?.return_credit_amount ?? 0))
+const returnSettleShow = ref(false)
+const returnSettleMode = ref<'offset' | 'refund'>('offset')
+
+function openReturnSettle(targetMode: 'offset' | 'refund') {
+  returnSettleMode.value = targetMode
+  returnSettleShow.value = true
+}
+
+function onReturnSettled() {
+  void loadBills()
+}
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -1079,6 +1127,12 @@ onMounted(loadBills)
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 12px;
+}
+.kpis.has-return-credit {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kpi .v.warn-amt {
+  color: #d97706;
 }
 .kpi {
   background: var(--bg-card);

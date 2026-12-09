@@ -653,6 +653,7 @@ function tryOpenByQuery() {
 }
 
 watch(() => route.query.levelId, () => {
+  if (route.path !== '/prices/levels') return
   if (levels.value.length) tryOpenByQuery()
 })
 

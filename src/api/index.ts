@@ -4,6 +4,11 @@ import type {
   ReturnCreateInput,
   ReturnConfirmInput,
   ReturnResult,
+  ReturnSettlement,
+  ReturnSettlementCreateInput,
+  ReturnSettlementResult,
+  ReturnRefundCreditInput,
+  ReturnRefundCreditResult,
   LedgerOffset,
   StockRow,
   StockMovementRow,
@@ -77,6 +82,7 @@ import type {
   AccountRow,
   AccountSummary,
   BillsResponse,
+  CustomerOrderLedgerItem,
   LedgerEntry,
   PaymentPayload,
   PaymentRecordItem,
@@ -369,7 +375,7 @@ export const salesApi = {
 
 // Orders
 export const orderApi = {
-  list: (q: PageQuery & { created_at_from?: string; created_at_to?: string; source?: string; delivery_mode?: string; status?: string; pay_status?: string; return_status?: string; customer_id?: number; sales_id?: number; route_trip_id?: number; freight_shipment_id?: number; freight_line_id?: number; over_credit?: boolean; is_walk_in?: boolean; pool?: boolean; pool_overdue?: boolean; pool_within_hours?: number; has_freight_line?: boolean; delivery_region_id?: number; printed?: boolean; order_by?: string } = {}) => get<PageResult<OrderListItem>>('/orders', { params: q }),
+  list: (q: PageQuery & { created_at_from?: string; created_at_to?: string; source?: string; delivery_mode?: string; status?: string; pay_status?: string; return_status?: string; customer_id?: number; sales_id?: number; route_trip_id?: number; freight_shipment_id?: number; freight_line_id?: number; over_credit?: boolean; is_walk_in?: boolean; unpaid_only?: boolean; pool?: boolean; pool_overdue?: boolean; pool_within_hours?: number; has_freight_line?: boolean; delivery_region_id?: number; printed?: boolean; order_by?: string } = {}) => get<PageResult<OrderListItem>>('/orders', { params: q }),
   get: (id: number) => get<OrderListItem>(`/orders/${id}`),
   update: (id: number, payload: OrderUpdatePayload) => put<OrderUpdateResult>(`/orders/${id}`, payload),
   create: (payload: { customer_id: number; items: { product_id: number; quantity: number; unit: string }[]; payment_method: Order['payment_method']; remark?: string }) =>
@@ -536,6 +542,11 @@ export const financeApi = {
   } = {}) => get<PageResult<PaymentRecordItem>>('/finance/payments', { params: q }),
   ledger: (customerId: number, q: { date_from?: string; date_to?: string; type?: string; page?: number; page_size?: number } = {}) =>
     get<PageResult<LedgerEntry>>(`/customers/${customerId}/ledger`, { params: q }),
+  // 一张单一行：已送达订单的结算汇总
+  orderLedger: (
+    customerId: number,
+    params?: { pay_status?: 'unpaid' | 'paid'; keyword?: string; page?: number; page_size?: number },
+  ) => get<PageResult<CustomerOrderLedgerItem>>(`/finance/customers/${customerId}/order-ledger`, { params }),
   // 销售提成（finance.md §9，仅管理员）
   commissions: (q: { month: string; status?: string; sales_id?: number; keyword?: string; page?: number; page_size?: number }) =>
     get<PageResult<CommissionRow>>('/finance/commissions', { params: q }),
@@ -708,6 +719,12 @@ export const returnApi = {
   recordPrint: (id: number) => post<{
     return_order_id: number; print_count: number; last_printed_at: string; is_reprint: boolean
   }>(`/return-orders/${id}/print-record`),
+  settle: (payload: ReturnSettlementCreateInput, key: string) =>
+    post<ReturnSettlementResult>('/return-settlements', payload, { headers: { 'Idempotency-Key': key } }),
+  settlements: (params: { customer_id?: number; page?: number; page_size?: number }) =>
+    get<PageResult<ReturnSettlement>>('/return-settlements', { params }),
+  refundCredit: (id: number, payload: ReturnRefundCreditInput, key: string) =>
+    post<ReturnRefundCreditResult>(`/return-orders/${id}/refund-credit`, payload, { headers: { 'Idempotency-Key': key } }),
 }
 
 // 系统参数（system.md）：打印中心读店名 / 电话 / 地址，销售单模板写回

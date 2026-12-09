@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { RouteLocationNormalized } from 'vue-router'
 
 export interface TabItem {
@@ -11,6 +11,12 @@ export interface TabItem {
 
 const MULTI_TAB_ROUTES = ['/order-center/create', '/order-center/counter']
 
+export function getTabKey(route: Pick<RouteLocationNormalized, 'path' | 'fullPath'>): string {
+  if (route.path === '/dashboard') return '/dashboard'
+  if (MULTI_TAB_ROUTES.includes(route.path)) return route.fullPath
+  return route.path
+}
+
 export const useTabsStore = defineStore('tabs', () => {
   const tabs = ref<TabItem[]>([
     { key: '/dashboard', label: '数据看板', path: '/dashboard', closable: false },
@@ -20,8 +26,9 @@ export const useTabsStore = defineStore('tabs', () => {
   function open(route: RouteLocationNormalized) {
     const basePath = route.path
     const path = route.fullPath
+    const key = getTabKey(route)
     const label = String(route.meta?.title || route.name || '页面')
-    if (path === '/dashboard') {
+    if (key === '/dashboard') {
       activeKey.value = '/dashboard'
       return
     }
@@ -31,7 +38,6 @@ export const useTabsStore = defineStore('tabs', () => {
         activeKey.value = existing.key
         return
       }
-      const key = path
       tabs.value.push({ key, label, path, closable: true })
       activeKey.value = key
       return
@@ -44,8 +50,8 @@ export const useTabsStore = defineStore('tabs', () => {
       activeKey.value = existing.key
       return
     }
-    tabs.value.push({ key: basePath, label, path, closable: true })
-    activeKey.value = basePath
+    tabs.value.push({ key, label, path, closable: true })
+    activeKey.value = key
   }
 
   function close(key: string) {
@@ -81,5 +87,7 @@ export const useTabsStore = defineStore('tabs', () => {
     }
   }
 
-  return { tabs, activeKey, open, close, closeOthers, closeRight, closeAll }
+  const cachedKeys = computed(() => tabs.value.map((t) => t.key))
+
+  return { tabs, activeKey, cachedKeys, getTabKey, open, close, closeOthers, closeRight, closeAll }
 })

@@ -8,6 +8,7 @@ import type { ReturnOrder, ReturnStatus, ReturnTerms } from '@/types'
 import { returnDispositionLabels, returnFreightLabels, returnRefundLabels, returnSettlementLabels, returnStatusLabels } from '@/utils/dict'
 import { useWarningNotifier } from '@/utils/warnings'
 import ReturnTermsFields from './ReturnTermsFields.vue'
+import ReturnSettleDrawer from './ReturnSettleDrawer.vue'
 import { printReturnOrder, returnTermsPayload, validReturnFreight } from './returnOrderActions'
 
 const route = useRoute()
@@ -41,8 +42,38 @@ const printing = ref<number | null>(null)
 const walkIn = ref(false)
 const rejectReason = ref('')
 const terms = ref<ReturnTerms>({ return_freight_mode: 'none', refund_method: 'credit', freight_cost: null })
+const settleShow = ref(false)
+const settleCustomerId = ref<number | null>(null)
+const settleCustomerName = ref('')
+const settleReturnId = ref<number | null>(null)
 let detailRequest = 0
 let confirmation: { body: string; key: string } | undefined
+
+function openSettle(row: ReturnOrder) {
+  settleCustomerId.value = row.customer_id
+  settleCustomerName.value = row.customer_name
+  settleReturnId.value = row.id
+  settleShow.value = true
+}
+
+function onSettled() {
+  void load(page.value)
+  if (show.value && detail.value) {
+    void open(detail.value, 'view')
+  }
+}
+
+function amountSummary(row: ReturnOrder) {
+  if (row.status !== 'confirmed') return '—'
+  const avail = Number(row.available_credit_amount)
+  const credit = Number(row.credit_amount)
+  const refund = Number(row.refund_amount)
+  if (credit > 0 && refund > 0) return `可抵 ¥${row.available_credit_amount} / 实退 ¥${row.refund_amount}`
+  if (credit > 0) return `可抵 ¥${row.available_credit_amount}`
+  if (refund > 0) return `实退 ¥${row.refund_amount}`
+  if (Number(row.original_offset_amount) > 0) return `已冲原单 ¥${row.original_offset_amount}`
+  return avail > 0 ? `可抵 ¥${row.available_credit_amount}` : '—'
+}
 
 async function searchCustomers(keyword = '') {
   const request = ++customerRequest
@@ -230,7 +261,7 @@ onMounted(() => {
                 <td><n-button text type="primary" @click="open(row, 'view')">{{ row.return_no }}</n-button><div>原单 {{ row.order_no }}</div></td>
                 <td>{{ row.customer_name }}</td><td>¥{{ row.goods_amount }}</td>
                 <td>{{ returnRefundLabels[row.refund_method] }}</td>
-                <td>{{ row.status !== 'confirmed' ? '—' : row.refund_method === 'credit' ? `可抵 ¥${row.available_credit_amount}` : `实退 ¥${row.refund_amount}` }}</td>
+                <td>{{ amountSummary(row) }}</td>
                 <td><n-tag size="small" :type="row.status === 'confirmed' ? 'success' : row.status === 'pending' ? 'warning' : 'default'">{{ returnStatusLabels[row.status] }}</n-tag></td>
                 <td>{{ row.status === 'confirmed' ? returnSettlementLabels[row.settlement_status] : '—' }}</td>
                 <td>{{ row.created_by_name || '—' }}</td>
@@ -256,10 +287,14 @@ onMounted(() => {
                       </template>
                       打单
                     </n-tooltip>
-                    <n-tooltip v-if="row.status === 'confirmed' && Number(row.available_credit_amount) > 0 && allowed('return.settle')">
-                      <template #trigger><span><n-button text disabled>平单</n-button></span></template>
-                      退货平单页尚未开放
-                    </n-tooltip>
+                    <n-button
+                      v-if="row.status === 'confirmed' && Number(row.available_credit_amount) > 0 && allowed('return.settle')"
+                      text
+                      type="primary"
+                      @click="openSettle(row)"
+                    >
+                      平单
+                    </n-button>
                   </n-space>
                 </td>
               </tr>
@@ -329,12 +364,27 @@ onMounted(() => {
       <template #footer>
         <n-space justify="end">
           <n-button :disabled="working" @click="show = false">关闭</n-button>
+          <n-button
+            v-if="detail && action === 'view' && detail.status === 'confirmed' && Number(detail.available_credit_amount) > 0 && allowed('return.settle')"
+            type="primary"
+            @click="openSettle(detail)"
+          >
+            去平单
+          </n-button>
           <n-button v-if="detail && action !== 'view'" :type="action === 'reject' ? 'error' : 'primary'" :loading="working" @click="commit">
             {{ action === 'reject' ? '确认驳回' : '确认退货' }}
           </n-button>
         </n-space>
       </template>
     </n-modal>
+
+    <ReturnSettleDrawer
+      v-model:show="settleShow"
+      :customer-id="settleCustomerId"
+      :customer-name="settleCustomerName"
+      :initial-return-id="settleReturnId"
+      @settled="onSettled"
+    />
   </n-space>
 </template>
 

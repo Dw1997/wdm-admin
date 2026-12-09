@@ -103,7 +103,7 @@
         size="small"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1180"
+        :scroll-x="1300"
       />
       <div class="pagination-bar">
         <span>共 {{ total }} 家</span>
@@ -240,16 +240,31 @@ const columns: DataTableColumns<AccountRow> = [
     title: '待核销合计',
     key: 'pending_amount',
     align: 'right',
-    width: 150,
+    width: 130,
     render: (r) => {
       const diff = Number(r.return_credit_amount) > 0
-      return h('div', { class: 'pend' }, [
-        h('b', null, formatMoney(r.pending_amount)),
+      return h(
+        'b',
         diff
-          ? h('span', { class: 'flag', title: `与当前欠款的差额：退货挂账待抵 ${formatMoney(r.return_credit_amount)}` }, `待抵 ${formatMoney(r.return_credit_amount)}`)
+          ? { title: `与当前欠款的差额：退货挂账待抵 ${formatMoney(r.return_credit_amount)}` }
           : null,
-      ])
+        formatMoney(r.pending_amount),
+      )
     },
+  },
+  {
+    title: '待退款',
+    key: 'return_credit_amount',
+    align: 'right',
+    width: 120,
+    render: (r) =>
+      Number(r.return_credit_amount) > 0
+        ? h(
+            'b',
+            { class: 'warning-text', title: '退货挂账待抵，不冲抵欠款，走退货平单' },
+            formatMoney(r.return_credit_amount),
+          )
+        : h('span', { class: 'muted' }, '—'),
   },
   {
     title: '最近收款',
@@ -427,16 +442,8 @@ onMounted(async () => {
 :deep(.cust span) { font-size: 11px; color: var(--text-3); }
 :deep(.muted) { color: var(--text-3); }
 :deep(.danger-text) { color: var(--danger); }
+:deep(.warning-text) { color: var(--warning); }
 :deep(.prepaid) { color: var(--success); }
-:deep(.pend) { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
-:deep(.flag) {
-  background: var(--warning-soft);
-  color: var(--warning);
-  border-radius: 4px;
-  padding: 0 5px;
-  font-size: 10px;
-  font-weight: 600;
-}
 :deep(.acts) { display: flex; gap: 12px; }
 .pagination-bar {
   display: flex;

@@ -366,6 +366,7 @@ function resetFilters() {
 watch(
   () => route.query.keyword,
   () => {
+    if (route.path !== '/customers/list') return
     const next = typeof route.query.keyword === 'string' ? route.query.keyword : ''
     if (next === keyword.value) return
     keyword.value = next

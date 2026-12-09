@@ -99,7 +99,9 @@
       >
         <router-view v-slot="{ Component, route }">
           <transition name="fade" mode="out-in">
-            <component :is="Component" :key="route.fullPath" />
+            <keep-alive :include="tabStore.cachedKeys">
+              <component :is="wrapComponent(Component, route)" :key="tabStore.getTabKey(route)" />
+            </keep-alive>
           </transition>
         </router-view>
       </n-layout-content>
@@ -121,8 +123,8 @@
 </template>
 
 <script setup lang="ts">
-import { h, ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
+import { h, ref, computed, watch, onMounted, onUnmounted, defineComponent, type VNode } from 'vue'
+import { useRoute, useRouter, type RouteLocationNormalizedLoaded, type RouteLocationRaw } from 'vue-router'
 import { useMessage, useDialog, type MenuGroupOption, type MenuOption, type SelectInst, type SelectOption, type SelectRenderLabel } from 'naive-ui'
 import { NIcon, NTag } from 'naive-ui'
 import {
@@ -147,6 +149,24 @@ const app = useAppStore()
 const tabStore = useTabsStore()
 const message = useMessage()
 const dialog = useDialog()
+
+const wrapperMap = new Map<string, ReturnType<typeof defineComponent>>()
+
+function wrapComponent(component: VNode | undefined, currentRoute: RouteLocationNormalizedLoaded) {
+  if (!component) return component
+  const key = tabStore.getTabKey(currentRoute)
+  let wrapper = wrapperMap.get(key)
+  if (!wrapper) {
+    wrapper = defineComponent({
+      name: key,
+      render() {
+        return component
+      },
+    })
+    wrapperMap.set(key, wrapper)
+  }
+  return wrapper
+}
 
 const collapsed = ref(false)
 const searchValue = ref<string | null>(null)
@@ -575,7 +595,7 @@ function menuNodeProps(option: MenuOption | MenuGroupOption) {
 
 function onTabSelect(key: string) {
   const tab = tabStore.tabs.find((t) => t.key === key)
-  if (tab && tab.path !== route.path) router.push(tab.path)
+  if (tab && tab.path !== route.fullPath) router.push(tab.path)
 }
 
 function onTabClose(key: string) {
@@ -692,6 +712,14 @@ onUnmounted(() => {
 })
 
 watch(() => route.fullPath, () => tabStore.open(route), { immediate: true })
+
+// 关闭标签后清理对应 wrapper，避免 keep-alive 缓存实例与 wrapperMap 泄漏
+watch(() => tabStore.cachedKeys, (keys) => {
+  const keySet = new Set(keys)
+  for (const key of wrapperMap.keys()) {
+    if (!keySet.has(key)) wrapperMap.delete(key)
+  }
+})
 </script>
 
 <style scoped>

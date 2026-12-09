@@ -2483,6 +2483,55 @@ export interface ReturnResult {
   warnings: ApiWarning[]
 }
 
+export interface ReturnSettlementAllocationInput {
+  return_order_id: number
+  order_id: number
+  amount: string
+}
+
+export interface ReturnSettlementCreateInput {
+  customer_id: number
+  allocations: ReturnSettlementAllocationInput[]
+}
+
+export interface ReturnSettlementAllocation {
+  return_order_id: number
+  return_no: string
+  order_id: number
+  order_no: string
+  amount: string
+}
+
+export interface ReturnSettlement {
+  id: number
+  customer_id: number
+  total_amount: string
+  created_by_id: number | null
+  created_by_name: string | null
+  created_at: string
+  allocations: ReturnSettlementAllocation[]
+}
+
+export interface ReturnSettlementResult {
+  return_settlement: ReturnSettlement
+  return_orders: ReturnOrder[]
+  orders: OrderListItem[]
+  warnings: ApiWarning[]
+}
+
+export type OfflineRefundMethod = 'wechat' | 'alipay' | 'cash'
+
+export interface ReturnRefundCreditInput {
+  refund_method: OfflineRefundMethod
+  amount: string
+  remark?: string | null
+}
+
+export interface ReturnRefundCreditResult {
+  return_order: ReturnOrder
+  warnings: ApiWarning[]
+}
+
 // ---------- 客户账期（finance.md §3） ----------
 export interface AccountRow {
   customer_id: number
@@ -2545,6 +2594,29 @@ export interface BillsResponse {
   summary: BillSummary
   bills: Bill[]
   settle_min_ratio?: string
+}
+
+/** 一张单一行：已送达订单的结算汇总（GET /finance/customers/{customer_id}/order-ledger） */
+export interface CustomerOrderLedgerItem {
+  order_id: number
+  order_no: string
+  pay_status: 'unpaid' | 'partial' | 'paid' | string
+  delivered_at?: string | null
+  delivered_amount: string
+  settled_at?: string | null
+  settle_methods: string[]
+  paid_amount: string
+  unpaid_amount: string
+  discount_amount: string
+  freight_mode: string
+  freight_cost?: string | null
+  coupon_amount: string
+  coupon_name?: string | null
+  returned_amount: string
+  return_settled_amount: string
+  return_freight_offset_amount: string
+  prepay_offset_amount: string
+  profit: string
 }
 
 export interface LedgerEntry {
