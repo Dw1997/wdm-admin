@@ -1,31 +1,70 @@
 <template>
   <div class="page-container miniprogram-settings-page">
-    <div class="card-section global-card">
-      <div class="page-header">
-        <h2 class="page-title">小程序微信在线支付（全局总开关）</h2>
-        <div class="global-toggle">
-          <n-tag :type="onlinePayEnabled ? 'success' : 'error'" :bordered="false">
-            {{ onlinePayEnabled ? '已开启' : '已全部关闭' }}
-          </n-tag>
-          <n-switch :value="onlinePayEnabled" :loading="globalUpdating" @update:value="onGlobalChange" />
+    <div class="store-switches-grid">
+      <div class="card-section global-card">
+        <div class="page-header">
+          <h2 class="page-title">立即微信支付（全店开关）</h2>
+          <div class="global-toggle">
+            <n-tag :type="wxpayEnabled ? 'success' : 'default'" :bordered="false">
+              {{ wxpayEnabled ? '已开启' : '已关闭' }}
+            </n-tag>
+            <n-tooltip :disabled="!wxpayLocked">
+              <template #trigger>
+                <n-switch
+                  :value="wxpayEnabled"
+                  :disabled="wxpayLocked"
+                  :loading="updatingKey === WXPAY_KEY"
+                  @update:value="(v: boolean) => onGlobalChange(WXPAY_KEY, v)"
+                />
+              </template>
+              两个结算方式至少保留一个
+            </n-tooltip>
+          </div>
         </div>
+        <p class="toggle-desc">
+          控制确认订单页能否选「立即微信支付」；关闭后未单独设置的客户只能记账下单。订单列表 / 详情的微信付款入口不受影响。
+        </p>
       </div>
-      <p class="toggle-desc">
-        关闭后所有客户在小程序均不可使用微信在线支付，仅支持记账下单；各客户独立开关会保留，重新开启总开关后恢复。
-      </p>
+
+      <div class="card-section global-card">
+        <div class="page-header">
+          <h2 class="page-title">记账下单（全店开关）</h2>
+          <div class="global-toggle">
+            <n-tag :type="creditEnabled ? 'success' : 'default'" :bordered="false">
+              {{ creditEnabled ? '已开启' : '已关闭' }}
+            </n-tag>
+            <n-tooltip :disabled="!creditLocked">
+              <template #trigger>
+                <n-switch
+                  :value="creditEnabled"
+                  :disabled="creditLocked"
+                  :loading="updatingKey === CREDIT_KEY"
+                  @update:value="(v: boolean) => onGlobalChange(CREDIT_KEY, v)"
+                />
+              </template>
+              两个结算方式至少保留一个
+            </n-tooltip>
+          </div>
+        </div>
+        <p class="toggle-desc">
+          控制确认订单页能否选「记账下单」；关闭后未单独设置的客户只能先微信支付再生成订单。
+        </p>
+      </div>
     </div>
 
     <div class="card-section customer-card">
       <div class="page-header">
-        <h2 class="page-title">客户线上支付管理</h2>
+        <h2 class="page-title">客户结算方式管理</h2>
         <div class="stat-tags">
           <n-tag :bordered="false">总客户数 {{ totalCount }}</n-tag>
-          <n-tag type="success" :bordered="false">已开通 {{ onCount }}</n-tag>
-          <n-tag type="error" :bordered="false">已关闭 {{ offCount }}</n-tag>
+          <n-tag :bordered="false">跟随全店 {{ followCount }}</n-tag>
+          <n-tag type="success" :bordered="false">两种都开 {{ bothCount }}</n-tag>
+          <n-tag type="info" :bordered="false">只用微信支付 {{ wxpayOnlyCount }}</n-tag>
+          <n-tag type="warning" :bordered="false">只用记账 {{ creditOnlyCount }}</n-tag>
         </div>
       </div>
-      <n-alert v-if="!onlinePayEnabled" type="warning" :bordered="false" style="margin-bottom: 16px">
-        全局线上支付已关闭，下方单客户配置暂不生效
+      <n-alert v-if="storeNotice" type="warning" :bordered="false" style="margin-bottom: 16px">
+        {{ storeNotice }}
       </n-alert>
       <div class="filter-bar">
         <n-input
@@ -35,7 +74,7 @@
           style="width: 240px"
           @keyup.enter="onSearch"
         />
-        <n-select v-model:value="payFilter" :options="payFilterOptions" style="width: 150px" />
+        <n-select v-model:value="modeFilter" :options="modeFilterOptions" style="width: 160px" />
         <n-button :loading="loading" @click="reloadCustomers">刷新</n-button>
       </div>
       <div class="table-wrap">
@@ -46,7 +85,7 @@
           :bordered="false"
           size="small"
           :row-key="(r: AdminCustomer) => r.id"
-          :scroll-x="860"
+          :scroll-x="880"
           flex-height
           style="height: 100%"
         />
@@ -68,33 +107,64 @@
 
 <script setup lang="ts">
 import { h, ref, computed, watch, onMounted } from 'vue'
-import { NSwitch, NTag, useMessage, useDialog, type DataTableColumns, type SelectOption } from 'naive-ui'
+import { NSelect, NTag, useMessage, useDialog, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, systemSettingApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { formatPhone } from '@/utils/format'
 import { matchAnyPinyin } from '@/utils/pinyin'
 import { confirmAction } from '@/utils/confirm'
-import type { AdminCustomer, SystemSettingItem } from '@/types'
+import type { AdminCustomer, CheckoutPayMode, SystemSettingItem } from '@/types'
+
+type ModeSelectValue = 'follow' | CheckoutPayMode
 
 const message = useMessage()
 const dialog = useDialog()
 
-const SETTING_KEY = 'miniprogram_online_pay_enabled'
+const WXPAY_KEY = 'miniprogram_checkout_wxpay_enabled'
+const CREDIT_KEY = 'miniprogram_checkout_credit_enabled'
 
-const onlinePayEnabled = ref(true)
-const globalUpdating = ref(false)
+const wxpayEnabled = ref(true)
+const creditEnabled = ref(true)
+const updatingKey = ref<string | null>(null)
 const loading = ref(false)
 const customers = ref<AdminCustomer[]>([])
-const toggling = ref<Record<number, boolean>>({})
+const savingMap = ref<Record<number, boolean>>({})
 
 const keyword = ref('')
-const payFilter = ref<string | null>('all')
+const modeFilter = ref<'all' | ModeSelectValue>('all')
 const page = ref(1)
 const pageSize = ref(20)
-const payFilterOptions: SelectOption[] = [
-  { label: '全部', value: 'all' },
-  { label: '已开启', value: 'on' },
-  { label: '已关闭', value: 'off' },
+
+const modeOptions: SelectOption[] = [
+  { label: '跟随全店', value: 'follow' },
+  { label: '两种都开', value: 'both' },
+  { label: '只用微信支付', value: 'wxpay_only' },
+  { label: '只用记账', value: 'credit_only' },
 ]
+
+const modeFilterOptions: SelectOption[] = [
+  { label: '全部', value: 'all' },
+  ...modeOptions,
+]
+
+const MODE_LABEL: Record<ModeSelectValue, string> = {
+  follow: '跟随全店',
+  both: '两种都开',
+  wxpay_only: '只用微信支付',
+  credit_only: '只用记账',
+}
+
+const wxpayLocked = computed(() => wxpayEnabled.value && !creditEnabled.value)
+const creditLocked = computed(() => creditEnabled.value && !wxpayEnabled.value)
+
+const storeNotice = computed(() => {
+  if (!wxpayEnabled.value) {
+    return '全店已关闭「立即微信支付」，未单独设置的客户将跟随全店（仅记账下单）；单个客户可选择其他方式覆盖。'
+  }
+  if (!creditEnabled.value) {
+    return '全店已关闭「记账下单」，未单独设置的客户将跟随全店（仅微信支付）；单个客户可选择其他方式覆盖。'
+  }
+  return ''
+})
 
 function settingBool(item: SystemSettingItem | undefined, fallback: boolean): boolean {
   const v = item?.value
@@ -105,57 +175,75 @@ function settingBool(item: SystemSettingItem | undefined, fallback: boolean): bo
   return Boolean(v)
 }
 
-async function loadSetting() {
+async function loadSettings() {
   const items = await systemSettingApi.list()
-  onlinePayEnabled.value = settingBool(items.find((i) => i.key === SETTING_KEY), true)
+  wxpayEnabled.value = settingBool(items.find((i) => i.key === WXPAY_KEY), true)
+  creditEnabled.value = settingBool(items.find((i) => i.key === CREDIT_KEY), true)
 }
 
-async function applyGlobal(value: boolean) {
-  globalUpdating.value = true
+async function applyGlobal(key: string, value: boolean) {
+  updatingKey.value = key
   try {
-    await systemSettingApi.update(SETTING_KEY, value)
-    onlinePayEnabled.value = value
-    message.success(value ? '已开启全局线上支付' : '已关闭全局线上支付')
+    await systemSettingApi.update(key, value)
+    if (key === WXPAY_KEY) {
+      wxpayEnabled.value = value
+      message.success(value ? '已开启全店立即微信支付' : '已关闭全店立即微信支付')
+    } else {
+      creditEnabled.value = value
+      message.success(value ? '已开启全店记账下单' : '已关闭全店记账下单')
+    }
   } finally {
-    globalUpdating.value = false
+    updatingKey.value = null
   }
 }
 
-function onGlobalChange(value: boolean) {
-  if (value) {
-    void applyGlobal(true)
+function onGlobalChange(key: string, value: boolean) {
+  if (!value) {
+    const otherEnabled = key === WXPAY_KEY ? creditEnabled.value : wxpayEnabled.value
+    if (!otherEnabled) {
+      message.warning('两个结算方式至少保留一个')
+      return
+    }
+    const isWxpay = key === WXPAY_KEY
+    confirmAction(dialog, {
+      title: isWxpay ? '关闭立即微信支付' : '关闭记账下单',
+      content: isWxpay
+        ? '关闭后未单独设置的客户在确认订单页将不能选微信支付，确定关闭？'
+        : '关闭后未单独设置的客户在确认订单页将不能记账，确定关闭？',
+      confirmText: '确定关闭',
+      cancelText: '取消',
+      danger: true,
+      onConfirm: () => applyGlobal(key, false),
+    })
     return
   }
-  confirmAction(dialog, {
-    title: '关闭线上支付',
-    content: '关闭后全部客户将无法在线支付，仅支持记账下单。单客户设置会保留，重新开启后恢复。确定关闭？',
-    confirmText: '确定关闭',
-    cancelText: '取消',
-    danger: true,
-    onConfirm: () => applyGlobal(false),
-  })
+  void applyGlobal(key, true)
 }
 
 async function reloadCustomers() {
   loading.value = true
   try {
-    const all = await fetchAllPages((page) => adminCustomerApi.list({ page, page_size: PAGE_SIZE }))
+    const all = await fetchAllPages((p) => adminCustomerApi.list({ page: p, page_size: PAGE_SIZE }))
     customers.value = all.filter((c) => !c.is_system)
   } finally {
     loading.value = false
   }
 }
 
+function rowMode(c: AdminCustomer): ModeSelectValue {
+  return c.checkout_pay_mode ?? 'follow'
+}
+
 const totalCount = computed(() => customers.value.length)
-const onCount = computed(() => customers.value.filter((c) => c.online_pay_enabled ?? true).length)
-const offCount = computed(() => totalCount.value - onCount.value)
+const followCount = computed(() => customers.value.filter((c) => !c.checkout_pay_mode).length)
+const bothCount = computed(() => customers.value.filter((c) => c.checkout_pay_mode === 'both').length)
+const wxpayOnlyCount = computed(() => customers.value.filter((c) => c.checkout_pay_mode === 'wxpay_only').length)
+const creditOnlyCount = computed(() => customers.value.filter((c) => c.checkout_pay_mode === 'credit_only').length)
 
 const filteredCustomers = computed(() => {
   const kw = keyword.value.trim()
   return customers.value.filter((c) => {
-    const enabled = c.online_pay_enabled ?? true
-    if (payFilter.value === 'on' && !enabled) return false
-    if (payFilter.value === 'off' && enabled) return false
+    if (modeFilter.value !== 'all' && rowMode(c) !== modeFilter.value) return false
     if (!kw) return true
     return matchAnyPinyin([c.name, c.phone, c.contact_name], kw)
   })
@@ -172,7 +260,7 @@ const pagedCustomers = computed(() => {
   return filteredCustomers.value.slice(start, start + pageSize.value)
 })
 
-watch([keyword, payFilter], () => {
+watch([keyword, modeFilter], () => {
   page.value = 1
 })
 
@@ -187,26 +275,28 @@ const CUSTOMER_STATUS_META: Record<string, { label: string; type: 'default' | 'p
   login_disabled: { label: '禁止登录', type: 'error' },
 }
 
-async function onTogglePay(row: AdminCustomer, value: boolean) {
-  if (toggling.value[row.id]) return
-  const prev = row.online_pay_enabled ?? true
-  row.online_pay_enabled = value
-  toggling.value = { ...toggling.value, [row.id]: true }
+async function onChangeMode(row: AdminCustomer, val: ModeSelectValue) {
+  if (savingMap.value[row.id]) return
+  const prev = row.checkout_pay_mode ?? null
+  const nextVal: CheckoutPayMode | null = val === 'follow' ? null : val
+  if (prev === nextVal) return
+  row.checkout_pay_mode = nextVal
+  savingMap.value = { ...savingMap.value, [row.id]: true }
   try {
-    await adminCustomerApi.update(row.id, { online_pay_enabled: value })
-    message.success(value ? `已为「${row.name}」开通线上支付` : `已关闭「${row.name}」的线上支付`)
+    await adminCustomerApi.update(row.id, { checkout_pay_mode: nextVal })
+    message.success(`已将「${row.name}」设为「${MODE_LABEL[val]}」`)
   } catch {
-    row.online_pay_enabled = prev
-    message.error('切换失败，已还原')
+    row.checkout_pay_mode = prev
+    message.error('修改失败，已还原')
   } finally {
-    const next = { ...toggling.value }
+    const next = { ...savingMap.value }
     delete next[row.id]
-    toggling.value = next
+    savingMap.value = next
   }
 }
 
 const columns = computed<DataTableColumns<AdminCustomer>>(() => {
-  const togglingMap = toggling.value
+  const map = savingMap.value
   return [
     { title: '客户名称', key: 'name', minWidth: 150, ellipsis: { tooltip: true } },
     { title: '联系人', key: 'contact_name', width: 100, render: (r) => r.contact_name || '—' },
@@ -227,25 +317,24 @@ const columns = computed<DataTableColumns<AdminCustomer>>(() => {
       },
     },
     {
-      title: '线上支付',
-      key: 'online_pay_enabled',
-      width: 120,
+      title: '结算方式',
+      key: 'checkout_pay_mode',
+      width: 160,
       render: (r) =>
-        h(
-          NSwitch,
-          {
-            value: r.online_pay_enabled ?? true,
-            loading: !!togglingMap[r.id],
-            'onUpdate:value': (val: boolean) => onTogglePay(r, val),
-          },
-          { checked: () => '开', unchecked: () => '关' },
-        ),
+        h(NSelect, {
+          size: 'small',
+          value: rowMode(r),
+          options: modeOptions,
+          loading: !!map[r.id],
+          disabled: !!map[r.id],
+          'onUpdate:value': (val: ModeSelectValue) => onChangeMode(r, val),
+        }),
     },
   ]
 })
 
 onMounted(() => {
-  void loadSetting()
+  void loadSettings()
   void reloadCustomers()
 })
 </script>
@@ -259,8 +348,14 @@ onMounted(() => {
   gap: 12px;
   overflow: hidden;
 }
-.global-card {
+.store-switches-grid {
   flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.global-card {
+  margin-bottom: 0;
 }
 .customer-card {
   flex: 1;
@@ -307,11 +402,18 @@ onMounted(() => {
 .toggle-desc {
   margin: 0;
   font-size: 13px;
-  color: var(--text-3, #64748b);
+  color: var(--text-3);
+  line-height: 1.6;
 }
 .stat-tags {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .store-switches-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

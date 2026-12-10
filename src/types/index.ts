@@ -151,6 +151,9 @@ export interface ApplicableTagItem {
   name: string
 }
 
+/** 小程序确认订单页结算方式（null 表示跟随全店） */
+export type CheckoutPayMode = 'both' | 'wxpay_only' | 'credit_only'
+
 export interface AdminCustomer {
   id: number
   name: string
@@ -181,8 +184,8 @@ export interface AdminCustomer {
   level_code?: string | null
   level_nickname?: string | null
   status: AdminCustomerStatus
-  /** 是否允许在小程序使用微信在线支付；关闭后仅可记账下单（受全店总开关约束） */
-  online_pay_enabled?: boolean
+  /** 小程序确认订单页结算方式；null 表示跟随全店两个开关 */
+  checkout_pay_mode?: CheckoutPayMode | null
   sales_id?: number | null
   sales_name?: string | null
   /** 归属账号是管理员（自来客） */
@@ -244,7 +247,7 @@ export interface CustomerUpdatePayload {
   contact_phone?: string | null
   phone?: string
   status?: AdminCustomerStatus
-  online_pay_enabled?: boolean
+  checkout_pay_mode?: CheckoutPayMode | null
   invite_code?: string | null
   referrer_customer_id?: number | null
   referrer_customer_name?: string | null
@@ -330,8 +333,8 @@ export interface CustomerAuditPayload {
   address?: string
   detail_address?: string
   referrer_customer_id?: number | null
-  /** 通过审核时是否开通小程序微信在线支付（新注册客户默认 true） */
-  online_pay_enabled?: boolean
+  /** 通过审核时设置小程序确认订单页结算方式（默认 null 跟随全店） */
+  checkout_pay_mode?: CheckoutPayMode | null
   reason?: string
 }
 

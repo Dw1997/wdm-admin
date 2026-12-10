@@ -48,14 +48,12 @@
         <n-form-item label="介绍人">
           <n-select v-model:value="approveForm.referrer_customer_id" clearable filterable :filter="pinyinSelectFilter" :options="referrerOpts" placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券" />
         </n-form-item>
-        <n-form-item label="线上支付">
-          <div style="display: flex; align-items: center; gap: 10px">
-            <n-switch v-model:value="approveForm.online_pay_enabled">
-              <template #checked>开通</template>
-              <template #unchecked>关闭</template>
-            </n-switch>
-            <span style="font-size: 12px; color: var(--text-3)">默认开启；关闭后该客户在小程序仅可记账下单</span>
-          </div>
+        <n-form-item label="结算方式">
+          <n-select
+            v-model:value="approveForm.checkout_pay_mode"
+            :options="checkoutPayModeOpts"
+            placeholder="默认跟随全店设置"
+          />
         </n-form-item>
       </n-form>
       <template #footer>
@@ -85,7 +83,7 @@ import { h, ref, reactive, computed, onMounted } from 'vue'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, customerTagApi, levelApi } from '@/api'
 import { formatPhone } from '@/utils/format'
-import type { AdminCustomer, CustomerTag, LevelConfig, SalesOption } from '@/types'
+import type { AdminCustomer, CheckoutPayMode, CustomerTag, LevelConfig, SalesOption } from '@/types'
 import RegionPicker from '@/components/RegionPicker.vue'
 
 const message = useMessage()
@@ -111,8 +109,14 @@ const approveForm = reactive<{
   tag_id: number | null
   sales_id: number | null
   referrer_customer_id: number | null
-  online_pay_enabled: boolean
-}>({ name: '', contact_name: '', delivery_region_id: null, detail_address: '', level_id: null, tag_id: null, sales_id: null, referrer_customer_id: null, online_pay_enabled: true })
+  checkout_pay_mode: 'follow' | CheckoutPayMode
+}>({ name: '', contact_name: '', delivery_region_id: null, detail_address: '', level_id: null, tag_id: null, sales_id: null, referrer_customer_id: null, checkout_pay_mode: 'follow' })
+const checkoutPayModeOpts: SelectOption[] = [
+  { label: '跟随全店', value: 'follow' },
+  { label: '两种都开（微信支付 + 记账）', value: 'both' },
+  { label: '只用微信支付', value: 'wxpay_only' },
+  { label: '只用记账', value: 'credit_only' },
+]
 const approveFallbackRegion = computed(() =>
   target.value ? [target.value.province, target.value.city, target.value.district, target.value.town].filter(Boolean).join(' / ') : '',
 )
@@ -188,7 +192,7 @@ function openApprove(r: AdminCustomer) {
     tag_id: r.tag_id ?? null,
     sales_id: null,
     referrer_customer_id: r.referrer_customer_id ?? null,
-    online_pay_enabled: r.online_pay_enabled ?? true,
+    checkout_pay_mode: r.checkout_pay_mode ?? 'follow',
   })
   approveVisible.value = true
 }
@@ -217,7 +221,7 @@ async function onApprove() {
         : target.value.referrer_customer_id
           ? 0
           : undefined,
-      online_pay_enabled: approveForm.online_pay_enabled,
+      checkout_pay_mode: approveForm.checkout_pay_mode === 'follow' ? null : approveForm.checkout_pay_mode,
     })
     message.success('已通过')
     approveVisible.value = false
