@@ -2589,7 +2589,7 @@ export interface BillSummary extends AccountRow {
   last_payment_method: string | null
   /** 可用预收：可用来抵扣未结清账单的预收余额（不重复减往来余额） */
   prepay_available: string
-  /** 可退净预收：扣掉退货挂账与未送达预收后，可线下退还并登记归零的余额 */
+  /** 可退预收：与 prepay_available 同口径，有未结清订单时同样支持线下退还并登记平账 */
   refundable_prepay: string
 }
 

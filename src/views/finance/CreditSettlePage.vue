@@ -91,11 +91,10 @@
     >
       <div class="prepay-bar-inner">
         <div class="prepay-text">
-          <span v-if="prepayAvailable > 0">
-            该客户有可用预收 <b class="num">{{ formatMoney(prepayAvailable) }}</b><template v-if="refundablePrepay > 0">（其中可退净预收 {{ formatMoney(refundablePrepay) }}）</template>。
+          <span>
+            该客户有可用预收 <b class="num">{{ formatMoney(prepayAvailable || refundablePrepay) }}</b>。
           </span>
-          <span v-else>该客户有可退净预收 <b class="num">{{ formatMoney(refundablePrepay) }}</b>。</span>
-          预收抵扣只核销账单不重复减往来余额；线下退还后登记退还即可将余额归零。
+          可用于抵扣未结清账单（不重复减往来余额），也可线下退还（默认微信）后在此直接登记退款。
         </div>
         <div class="prepay-actions">
           <n-button
@@ -395,16 +394,16 @@
     >
       <div class="prepay-modal">
         <n-alert type="warning" :bordered="false" class="pm-tip">
-          请先通过微信 / 支付宝 / 现金实际打款退回买家，再在此登记平账。登记后客户往来余额将回正 / 归零。
+          请先通过微信 / 支付宝 / 现金实际打款退回买家，再在此登记平账。登记后将相应调增客户往来余额（无未结清账单时归零，有未结清账单时与账单持平）。
         </n-alert>
 
         <div class="pm-row">
-          <span>可退净预收</span>
+          <span>可退预收</span>
           <b class="num">{{ formatMoney(refundablePrepay) }}</b>
         </div>
 
         <div class="field">
-          <label>退还金额 <em>上限为可退净预收</em></label>
+          <label>退还金额 <em>上限为可退预收</em></label>
           <n-input-number
             v-model:value="refundAmount"
             :min="0.01"
@@ -801,7 +800,7 @@ async function submitRefund() {
     return
   }
   if (amount > refundablePrepay.value + 0.001) {
-    message.warning('退还金额不能超过可退净预收')
+    message.warning('退还金额不能超过可退预收')
     return
   }
   refundSubmitting.value = true
