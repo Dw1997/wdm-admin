@@ -184,7 +184,13 @@ import type {
 
 // Auth
 export const authApi = {
-  login: (username: string, password: string) => post<TokenResponse>('/auth/login', { username, password }),
+  login: (account: string, password: string) => {
+    const trimmed = account.trim()
+    const payload = /^1[3-9]\d{9}$/.test(trimmed)
+      ? { phone: trimmed, password, platform: 'web' }
+      : { username: trimmed, password, platform: 'web' }
+    return post<TokenResponse>('/auth/login', payload)
+  },
   refresh: (refresh_token: string) => post<TokenResponse>('/auth/refresh', { refresh_token }),
   logout: () => post('/auth/logout'),
   me: () => get<UserInfo>('/auth/me'),

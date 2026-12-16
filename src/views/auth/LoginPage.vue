@@ -7,8 +7,8 @@
         <p class="brand-sub">管理端 · Admin Console</p>
       </div>
       <n-form ref="formRef" :model="form" :rules="rules" size="large" @submit.prevent="onSubmit">
-        <n-form-item path="username" label="账号">
-          <n-input v-model:value="form.username" placeholder="请输入账号" />
+        <n-form-item path="account" label="账号 / 手机号">
+          <n-input v-model:value="form.account" placeholder="请输入账号或手机号" />
         </n-form-item>
         <n-form-item path="password" label="密码">
           <n-input v-model:value="form.password" type="password" show-password-on="click" placeholder="请输入密码" />
@@ -33,9 +33,16 @@ const message = useMessage()
 const formRef = ref<FormInst>()
 const loading = ref(false)
 const errorMsg = ref('')
-const form = reactive({ username: '', password: '' })
+const form = reactive({ account: '', password: '' })
 const rules: FormRules = {
-  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
+  account: [
+    {
+      required: true,
+      validator: (_rule, value: string) => !!value && value.trim().length > 0,
+      message: '请输入账号或手机号',
+      trigger: 'blur',
+    },
+  ],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
     { min: 6, message: '密码至少 6 位', trigger: 'blur' },
@@ -51,11 +58,11 @@ async function onSubmit() {
   loading.value = true
   errorMsg.value = ''
   try {
-    await auth.login(form.username, form.password)
+    await auth.login(form.account.trim(), form.password)
     message.success('登录成功')
     router.push((route.query.redirect as string) || '/dashboard')
   } catch (e: any) {
-    errorMsg.value = e?.response?.data?.detail || e?.response?.data?.message || '登录失败，请检查账号或密码'
+    errorMsg.value = e?.response?.data?.detail || e?.response?.data?.message || '登录失败，请检查账号/手机号或密码'
   } finally {
     loading.value = false
   }

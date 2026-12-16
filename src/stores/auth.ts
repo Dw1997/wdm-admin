@@ -28,8 +28,8 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function login(username: string, password: string) {
-    const tokens = await authApi.login(username, password)
+  async function login(account: string, password: string) {
+    const tokens = await authApi.login(account, password)
     setTokens(tokens.access_token, tokens.refresh_token)
     await fetchMe()
   }
