@@ -18,6 +18,8 @@ import type {
   PurchasePlanToReceiptsResult,
   SpuBatchMiniprogramPayload,
   SpuBatchMiniprogramResult,
+  MessageItem,
+  MessageUnreadCount,
 } from '@/types'
 
 // src/api/index.ts - Public API facade (one module per backend resource).
@@ -798,4 +800,12 @@ export const globalSearchApi = {
       silent: true,
       signal,
     }).then(toItems),
+}
+
+export const messageApi = {
+  list: (params?: { page?: number; page_size?: number; unread_only?: boolean }) =>
+    get<MessageItem[]>('/messages', { params, silent: true }),
+  unreadCount: () => get<MessageUnreadCount>('/messages/unread-count', { silent: true }),
+  markRead: (id: number) => post<void>(`/messages/${id}/read`, undefined, { silent: true }),
+  markAllRead: () => post<void>('/messages/read-all', undefined, { silent: true }),
 }

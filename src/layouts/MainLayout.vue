@@ -54,9 +54,7 @@
           <n-button quaternary circle :title="app.isDark ? '切换为浅色' : '切换为深色'" @click="app.toggleTheme()">
             <template #icon><n-icon :component="app.isDark ? Sun : Moon" /></template>
           </n-button>
-          <n-button quaternary circle @click="$router.push('/system/audit-logs')">
-            <template #icon><n-icon :component="Bell" /></template>
-          </n-button>
+          <NotificationBell />
           <n-dropdown :options="userOptions" @select="onUserAction">
             <div class="user-info">
               <n-avatar round size="small" style="background: var(--primary); color: #fff">{{ auth.userInitial }}</n-avatar>
@@ -129,10 +127,11 @@ import { useMessage, useDialog, type MenuGroupOption, type MenuOption, type Sele
 import { NIcon, NTag } from 'naive-ui'
 import {
   Dashboard, ShoppingCart, Tag, Users, BuildingCommunity,
-  ClipboardList, Cash, Settings, Bell, ChevronDown, Power, UserCircle, Lock, Truck,
+  ClipboardList, Cash, Settings, ChevronDown, Power, UserCircle, Lock, Truck,
   Plus, Package, Tags, UserCheck, Medal, MapPin, TrendingUp, Printer, Coin, Wallet, ShieldCheck, FileSearch, ChartLine, BuildingFactory, ClipboardPlus, ReceiptRefund, FileInvoice, Route, Sun, Moon, DeviceMobile,
 } from '@vicons/tabler'
 import { accountApi, globalSearchApi } from '@/api'
+import NotificationBell from '@/components/NotificationBell.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useTabsStore } from '@/stores/tabs'

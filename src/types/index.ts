@@ -2958,3 +2958,21 @@ export interface PurchasePlanToReceiptsResult {
   receipts: PurchaseReceipt[]
   warnings: ApiWarning[]
 }
+
+// ---------- 站内消息 (messages) ----------
+export type MessageLevel = 'info' | 'success' | 'warning' | 'error'
+
+export interface MessageItem {
+  id: number
+  type: string
+  title: string
+  content: string
+  level: MessageLevel | string
+  read: boolean
+  created_at: string
+  link: string | null
+}
+
+export interface MessageUnreadCount {
+  count: number
+}
