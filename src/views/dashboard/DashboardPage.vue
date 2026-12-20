@@ -19,7 +19,7 @@
       <n-button text type="primary" style="margin-left: 8px" @click="loadOverview(true, false)">重试</n-button>
     </n-alert>
 
-    <!-- 第一排：今日经营 KPI（5 列等宽） -->
+    <!-- 第一排：今日经营 KPI（6 列等宽） -->
     <n-spin :show="!overview && !overviewError">
       <section class="kpi-grid">
         <div class="kpi-card accent-primary" @click="go('/order-center/list', { date: 'today' })">
@@ -29,6 +29,17 @@
           </div>
           <div class="kpi-value">{{ formatYuan(today?.sales_amount) }}</div>
           <div class="kpi-sub">新下 <strong>{{ today?.sales_order_count ?? 0 }}</strong> 单 · 按下单日期</div>
+        </div>
+
+        <div class="kpi-card accent-green" @click="go('/order-center/list', { date: 'today' })">
+          <div class="kpi-top">
+            <span class="kpi-label">今日预计利润</span>
+            <span class="kpi-arrow">›</span>
+          </div>
+          <div class="kpi-value" :class="Number(today?.estimated_profit ?? 0) < 0 ? 'text-crit' : 'text-profit'">
+            {{ formatYuan(today?.estimated_profit) }}
+          </div>
+          <div class="kpi-sub">送达利润 <strong>{{ formatYuan(today?.gross_profit) }}</strong></div>
         </div>
 
         <div class="kpi-card accent-amber" @click="go('/order-center/list', { status: 'pending' })">
@@ -672,10 +683,10 @@ function go(path: string, query?: Record<string, string>) {
 .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #16a34a; margin-right: 6px; }
 .dash-alert { margin: 0; }
 
-/* 第一排：今日 KPI（5 列等宽） */
+/* 第一排：今日 KPI（6 列等宽） */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
 }
 .kpi-card {

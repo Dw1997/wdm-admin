@@ -131,7 +131,12 @@
           </n-gi>
           <n-gi>
             <n-form-item label="归属销售">
-              <span>{{ form.sales_name ? (form.sales_is_admin ? `管理员·${form.sales_name}` : form.sales_name) : '—' }}</span>
+              <div class="sales-edit-field">
+                <n-select v-model:value="form.sales_id" filterable :filter="pinyinSelectFilter" :options="editSalesOpts" placeholder="请选择归属销售" />
+                <div class="origin-sales-tip" :class="{ 'is-changed': isSalesChangedFromOrigin }">
+                  源头销售：{{ originSalesDisplay }}<template v-if="isSalesChangedFromOrigin">（与当前归属不同）</template>
+                </div>
+              </div>
             </n-form-item>
           </n-gi>
         </n-grid>
@@ -252,7 +257,7 @@ const batchTagId = ref<number | null>(null)
 const batchLevelId = ref<number | null>(null)
 const levelTarget = ref<AdminCustomer | null>(null)
 const createForm = reactive<any>({ name: '', phone: '', contact_name: '', contact_phone: '', tag_id: null, vendor_id: null, sales_id: null, referrer_customer_id: null, level_id: null, region_path: null, province: '', city: '', district: '', town: '', detail_address: '', address: '', default_delivery_mode: 'route', delivery_region_id: null, freight_line_id: null, default_freight_mode: 'deduct' })
-const form = reactive<any>({ id: 0, name: '', phone: '', wechat_bound: false, wechat_bound_at: null, sales_name: null, sales_is_admin: false, contact_name: '', contact_phone: '', tag_id: null, vendor_id: null, status: 'active', credit_limit: 0, invite_code: '', region_path: null, province: '', city: '', district: '', town: '', detail_address: '', address: '', default_delivery_mode: 'route', delivery_region_id: null, freight_line_id: null, default_freight_mode: 'deduct' })
+const form = reactive<any>({ id: 0, name: '', phone: '', wechat_bound: false, wechat_bound_at: null, sales_id: null, sales_name: null, sales_is_admin: false, origin_sales_id: null, origin_sales_name: null, origin_sales_is_admin: false, contact_name: '', contact_phone: '', tag_id: null, vendor_id: null, status: 'active', credit_limit: 0, invite_code: '', region_path: null, province: '', city: '', district: '', town: '', detail_address: '', address: '', default_delivery_mode: 'route', delivery_region_id: null, freight_line_id: null, default_freight_mode: 'deduct' })
 const levelForm = reactive<any>({ level_id: null })
 
 const statusOpts = [
@@ -262,6 +267,19 @@ const statusOpts = [
   { label: '禁止登录', value: 'login_disabled' },
 ]
 const salesOpts = computed<SelectOption[]>(() => salesList.value.map((o) => ({ label: o.is_admin ? `管理员·${o.name}` : o.name, value: o.id })))
+const editSalesOpts = computed<SelectOption[]>(() => {
+  const opts = salesOpts.value
+  if (form.sales_id != null && !opts.some((o) => o.value === form.sales_id)) {
+    const name = form.sales_name ? (form.sales_is_admin ? `管理员·${form.sales_name}` : form.sales_name) : `账号#${form.sales_id}`
+    return [{ label: `${name}（已停用）`, value: form.sales_id, disabled: true }, ...opts]
+  }
+  return opts
+})
+const originSalesDisplay = computed(() => {
+  if (!form.origin_sales_name) return '—'
+  return form.origin_sales_is_admin ? `管理员·${form.origin_sales_name}` : form.origin_sales_name
+})
+const isSalesChangedFromOrigin = computed(() => form.origin_sales_id != null && form.sales_id != null && form.sales_id !== form.origin_sales_id)
 const referrerOpts = computed<SelectOption[]>(() =>
   list.value
     .filter((c) => c.status === 'active' && !c.is_system)
@@ -469,6 +487,7 @@ async function onSave() {
       contact_phone: form.contact_phone || null,
       tag_id: form.tag_id ?? null,
       vendor_id: form.vendor_id ?? null,
+      ...(form.sales_id != null ? { sales_id: form.sales_id } : {}),
       status: form.status,
       invite_code: form.invite_code || null,
       province: form.province || null,
@@ -664,5 +683,22 @@ onMounted(() => { loadLevels(); loadTags(); loadSales(); reload(); deliveryApi.f
 .result-count {
   font-size: 12px;
   color: var(--text-3);
+}
+
+.sales-edit-field {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.origin-sales-tip {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+
+.origin-sales-tip.is-changed {
+  color: #d97706;
 }
 </style>

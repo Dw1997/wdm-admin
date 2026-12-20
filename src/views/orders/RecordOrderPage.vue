@@ -165,8 +165,9 @@
       </div>
       <div class="footer">
         <n-checkbox v-model:checked="confirmPurchases" size="small" class="confirm-purchase-check" title="仅确认外部供应商（挂账）商品，自己进货自动跳过">保存时确认拿货</n-checkbox>
-        <n-button :loading="saving" @click="save(false)">保存</n-button>
-        <n-button type="primary" :loading="saving" @click="save(true)">保存并录下一单</n-button>
+        <n-button :loading="saving" @click="save('stay')">保存</n-button>
+        <n-button secondary type="primary" :loading="saving" @click="save('detail')">保存并查看详情</n-button>
+        <n-button type="primary" :loading="saving" @click="save('next')">保存并录下一单</n-button>
       </div>
     </div>
   </div>
@@ -175,7 +176,7 @@
 <script setup lang="ts">
 import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import type { InputInst, SelectInst } from 'naive-ui'
 import { adminCustomerApi, couponApi, deliveryApi, fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
@@ -196,6 +197,7 @@ interface Row {
 const message = useMessage()
 const notifyWarnings = useWarningNotifier()
 const route = useRoute()
+const router = useRouter()
 const customerId = ref<number | null>(null)
 const customers = ref<AdminCustomer[]>([])
 const customerSearchQuery = ref('')
@@ -678,7 +680,7 @@ function focusNextField(current: HTMLElement | null) {
   next?.focus()
 }
 
-async function save(next: boolean) {
+async function save(mode: 'stay' | 'detail' | 'next') {
   if (!customerId.value) { message.warning('请先选择客户'); return }
   if (!activeRows.value.length) { message.warning('请先录入商品'); return }
   if (activeRows.value.some(r => decimal(r.quantity) <= 0)) { message.warning('商品数量必须大于 0'); return }
@@ -728,7 +730,11 @@ async function save(next: boolean) {
       && (Number(item.cost_price) !== Number(row.costPrice) || (!row.manual && Number(item.unit_price) !== Number(row.unitPrice)))))
     if (changed) message.warning('保存时成本或报价已变化，请查看订单明细中的最终快照。')
     notifyWarnings(result.warnings)
-    if (next) { rows.value = [blank()]; remark.value = ''; freightCost.value = ''; payAmount.value = ''; deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm'); await changeCustomer(customerId.value) }
+    if (mode === 'detail') {
+      await router.push(`/order-center/detail/${result.order.id}`)
+    } else if (mode === 'next') {
+      rows.value = [blank()]; remark.value = ''; freightCost.value = ''; payAmount.value = ''; deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm'); await changeCustomer(customerId.value)
+    }
   } catch { /* 请求层提示 */ }
   finally { saving.value = false }
 }

@@ -190,6 +190,9 @@ export interface AdminCustomer {
   sales_name?: string | null
   /** 归属账号是管理员（自来客） */
   sales_is_admin: boolean
+  origin_sales_id?: number | null
+  origin_sales_name?: string | null
+  origin_sales_is_admin?: boolean
   /** 关联供应商ID（既是客户又是供应商时用于两本账抵账） */
   vendor_id?: number | null
   default_delivery_mode?: 'route' | 'freight' | 'local'
@@ -243,6 +246,7 @@ export interface CustomerUpdatePayload {
   name?: string
   tag_id?: number | null
   vendor_id?: number | null
+  sales_id?: number
   contact_name?: string | null
   contact_phone?: string | null
   phone?: string
@@ -1057,6 +1061,8 @@ export interface DashboardToday {
   freight_order_count: number
   freight_pending_count: number
   payment_amount: string
+  gross_profit: string
+  estimated_profit: string
 }
 
 export type DashboardTodoCode =
