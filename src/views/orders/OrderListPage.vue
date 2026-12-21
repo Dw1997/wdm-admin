@@ -20,8 +20,8 @@
         <n-data-table flex-height :columns="columns" :data="list" :loading="loading" :bordered="false" size="small" :row-key="row => row.id" :scroll-x="1360" />
       </div>
       <div class="pagination-bar">
-        <span>每页 10 条</span>
-        <n-pagination v-model:page="page" :page-size="10" :item-count="total" show-quick-jumper @update:page="load" />
+        <span>每页 {{ pageSize }} 条</span>
+        <n-pagination v-model:page="page" :page-size="pageSize" :item-count="total" show-quick-jumper @update:page="load" />
       </div>
     </div>
     <OrderDeliverModal v-model:show="deliverVisible" :order="deliverOrder" @success="load" />
@@ -53,6 +53,7 @@ const canEdit = computed(() => auth.user?.role === 'admin' || auth.user?.permiss
 const list = ref<OrderListItem[]>([])
 const total = ref(0)
 const page = ref(1)
+const pageSize = 20
 const loading = ref(false)
 const deliverVisible = ref(false)
 const deliverOrder = ref<OrderListItem | null>(null)
@@ -120,7 +121,7 @@ async function load() {
   try {
     const from = dateRange.value ? dayjs(dateRange.value[0]).toISOString() : undefined
     const to = dateRange.value ? dayjs(dateRange.value[1]).add(1, 'minute').toISOString() : undefined
-    const result = await orderApi.list({ page: page.value, page_size: 10, keyword: filters.keyword || undefined, customer_id: filters.customer_id || undefined, sales_id: filters.sales_id || undefined, source: filters.source || undefined, delivery_mode: filters.delivery_mode || undefined, status: filters.status || undefined, pay_status: filters.pay_status || undefined, created_at_from: from, created_at_to: to })
+    const result = await orderApi.list({ page: page.value, page_size: pageSize, keyword: filters.keyword || undefined, customer_id: filters.customer_id || undefined, sales_id: filters.sales_id || undefined, source: filters.source || undefined, delivery_mode: filters.delivery_mode || undefined, status: filters.status || undefined, pay_status: filters.pay_status || undefined, created_at_from: from, created_at_to: to })
     list.value = result.items
     total.value = result.total
   } finally { loading.value = false }
