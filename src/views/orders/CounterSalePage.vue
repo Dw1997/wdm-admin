@@ -1217,7 +1217,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px 16px;
+  padding: 6px;
   box-sizing: border-box;
 }
 .card {

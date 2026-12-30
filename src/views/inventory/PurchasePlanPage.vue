@@ -1,5 +1,5 @@
 <template>
-  <div class="purchase-plan-page">
+  <div class="page-container purchase-plan-page">
     <!-- 筛选栏 -->
     <n-card size="small" class="filter-card">
       <n-space align="center" justify="space-between" :wrap="true" :size="[12, 10]">
@@ -99,15 +99,44 @@
       </n-card>
       <n-card size="small">
         <div class="stat-label">预估拿货总额</div>
-        <div class="stat-value stat-money">¥{{ fmtMoney(plan.summary.estimated_amount) }}</div>
+        <div
+          class="stat-value"
+          :class="{ 'stat-money': Number(plan.summary.estimated_amount || 0) > 0 }"
+        >
+          ¥{{ fmtMoney(plan.summary.estimated_amount) }}
+        </div>
       </n-card>
     </div>
 
     <!-- 分组清单 -->
     <n-spin :show="loading">
-      <div v-if="!loading && (!plan || !plan.groups.length)" class="empty-wrap">
-        <n-empty :description="emptyTip" />
-      </div>
+      <n-card v-if="!loading && (!plan || !plan.groups.length)" size="small" class="empty-card">
+        <div class="empty-state">
+          <div class="empty-badge" :class="`empty-badge--${emptyState.kind}`">
+            <n-icon :component="emptyState.icon" :size="30" />
+          </div>
+          <div class="empty-title">{{ emptyState.title }}</div>
+          <div class="empty-desc">{{ emptyState.description }}</div>
+          <div v-if="emptyState.kind === 'need_select'" class="empty-actions">
+            <n-button size="small" @click="resetFilters">切回全部待配送</n-button>
+          </div>
+          <div v-else-if="emptyState.kind === 'empty_vendor'" class="empty-actions">
+            <n-space justify="center" :size="10">
+              <n-button size="small" type="primary" secondary @click="enableSelfShortageAndReload">
+                查看自营缺口商品
+              </n-button>
+              <n-button v-if="hasActiveFilters" size="small" @click="resetFilters">重置筛选</n-button>
+            </n-space>
+          </div>
+          <div v-else class="empty-actions">
+            <n-space justify="center" :size="10">
+              <n-button v-if="hasActiveFilters" size="small" @click="resetFilters">重置筛选</n-button>
+              <n-button size="small" @click="router.push('/inventory/purchases')">前往采购入库</n-button>
+              <n-button size="small" @click="loadPreview">刷新</n-button>
+            </n-space>
+          </div>
+        </div>
+      </n-card>
 
       <n-space v-else-if="plan" vertical :size="14">
         <n-card
@@ -322,6 +351,7 @@ import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useDialog, useMessage } from 'naive-ui'
+import { ClipboardCheck, Filter, Package } from '@vicons/tabler'
 import {
   freightShipmentApi,
   purchaseApi,
@@ -438,17 +468,59 @@ const creatableGroups = computed(() =>
 
 const hasAnyCreatable = computed(() => creatableGroups.value.length > 0)
 
-const emptyTip = computed(() => {
+const hasActiveFilters = computed(
+  () => scopeMode.value !== 'all_pending' || selectedSupplierId.value !== null,
+)
+
+const emptyState = computed(() => {
   if (scopeMode.value === 'route_trip' && !selectedTripId.value) {
-    return '请选择一个出车趟次'
+    return {
+      kind: 'need_select' as const,
+      icon: Filter,
+      title: '请先选择出车趟次',
+      description: '在上方下拉框选择一个出车趟次后，系统将自动按供应商汇总待拿商品。',
+    }
   }
   if (scopeMode.value === 'freight_shipment' && !selectedShipmentId.value) {
-    return '请选择一个物流批次'
+    return {
+      kind: 'need_select' as const,
+      icon: Filter,
+      title: '请先选择物流批次',
+      description: '在上方下拉框选择一个物流批次后，系统将自动按供应商汇总待拿商品。',
+    }
   }
-  return includeSelfShortage.value
-    ? '当前范围内没有需要去供应商拿货或自营缺口的商品'
-    : '当前范围内没有需要去供应商拿的货（可打开“包含自营缺口商品”查看自营缺口）'
+  if (!includeSelfShortage.value) {
+    return {
+      kind: 'empty_vendor' as const,
+      icon: Package,
+      title: '当前暂无需要去供应商拿的货',
+      description: hasActiveFilters.value
+        ? '当前筛选条件下没有待拿货商品，可查看自营缺口或重置筛选条件。'
+        : '当前范围内没有需要去供应商拿货的订单，可开启“包含自营缺口商品”查看自营库存缺口。',
+    }
+  }
+  return {
+    kind: 'all_clear' as const,
+    icon: ClipboardCheck,
+    title: '当前暂无缺货，全部已备齐',
+    description: hasActiveFilters.value
+      ? '当前筛选条件下既无供应商拿货需求，也无自营库存缺口。'
+      : '当前待配送订单均无需去供应商拿货，且自营商品库存充足。',
+  }
 })
+
+function enableSelfShortageAndReload() {
+  includeSelfShortage.value = true
+  loadPreview()
+}
+
+function resetFilters() {
+  scopeMode.value = 'all_pending'
+  selectedTripId.value = null
+  selectedShipmentId.value = null
+  selectedSupplierId.value = null
+  loadPreview()
+}
 
 const storageKey = computed(() => {
   const scopePart =
@@ -806,6 +878,10 @@ onMounted(async () => {
   gap: 12px;
 }
 
+.summary-grid :deep(.n-card) {
+  border-radius: 10px;
+}
+
 .stat-label {
   font-size: 12px;
   color: var(--n-text-color-3);
@@ -940,8 +1016,66 @@ onMounted(async () => {
   color: var(--n-text-color-3);
 }
 
-.empty-wrap {
-  padding: 48px 0;
+.empty-card {
+  border-radius: 10px;
+  min-height: 360px;
+}
+
+.empty-card :deep(.n-card__content) {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.empty-badge {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.empty-badge--all_clear {
+  background: rgba(24, 160, 88, 0.1);
+  color: #18a058;
+}
+
+.empty-badge--need_select {
+  background: rgba(79, 70, 229, 0.1);
+  color: #4f46e5;
+}
+
+.empty-badge--empty_vendor {
+  background: rgba(100, 116, 139, 0.12);
+  color: #64748b;
+}
+
+.empty-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--n-text-color);
+}
+
+.empty-desc {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--n-text-color-3);
+  max-width: 440px;
+}
+
+.empty-actions {
+  margin-top: 20px;
 }
 
 .modal-tip {

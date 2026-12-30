@@ -1,7 +1,7 @@
 <template>
   <div class="page-container settle-page">
     <div class="sticky-top">
-      <div class="page-header">
+      <div class="card-section page-header">
         <div>
           <n-button text size="small" class="back" @click="goBack">‹ 返回客户账期</n-button>
           <h2 class="page-title">
@@ -23,6 +23,13 @@
         </div>
         <div class="header-right">
           <n-button size="small" @click="ledgerShow = true">查看流水</n-button>
+          <n-button
+            size="small"
+            :disabled="balance <= 0 && bills.length === 0"
+            @click="slipShow = true"
+          >
+            生成收款单
+          </n-button>
           <n-button size="small" :loading="loading" @click="loadBills">刷新</n-button>
         </div>
       </div>
@@ -463,6 +470,12 @@
       :customer-name="summary?.name || ''"
     />
 
+    <PaymentSlipDrawer
+      v-model:show="slipShow"
+      :customer-id="customerId"
+      :customer-name="summary?.name ?? ''"
+    />
+
     <ReturnSettleDrawer
       v-model:show="returnSettleShow"
       :customer-id="customerId"
@@ -481,6 +494,7 @@ import { financeApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { formatDate, formatMoney } from '@/utils/format'
 import LedgerDrawer from '@/components/LedgerDrawer.vue'
+import PaymentSlipDrawer from '@/components/PaymentSlipDrawer.vue'
 import ReturnSettleDrawer from '@/views/orders/ReturnSettleDrawer.vue'
 import type { Bill, BillSummary, PaymentPayload, PrepayOffsetPayload, PrepayRefundPayload } from '@/types'
 
@@ -512,6 +526,7 @@ const summary = ref<BillSummary | null>(null)
 const settleMinRatio = ref(0.95)
 const keyword = ref('')
 const ledgerShow = ref(false)
+const slipShow = ref(false)
 const resultBar = ref('')
 
 const mode = ref<'order' | 'amount'>('order')
@@ -1067,7 +1082,7 @@ onMounted(loadBills)
   box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
   z-index: 20;
 }
-.sticky-top .page-header { margin-bottom: 10px; }
+.sticky-top .page-header { margin-bottom: 12px; }
 .sticky-top .kpis { margin-bottom: 0; }
 
 .back { margin-bottom: 4px; color: var(--text-3); }

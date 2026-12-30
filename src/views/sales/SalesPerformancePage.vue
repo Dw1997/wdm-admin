@@ -1,6 +1,6 @@
 <template>
   <div class="page-container">
-    <div class="filter-bar" style="margin-bottom: 12px">
+    <div class="card-section filter-bar" style="margin-bottom: 12px">
       <n-radio-group v-model:value="period" size="small" @update:value="reload">
         <n-radio-button value="1">今日</n-radio-button><n-radio-button value="7">近7天</n-radio-button>
         <n-radio-button value="30">近30天</n-radio-button><n-radio-button value="month">本月</n-radio-button>

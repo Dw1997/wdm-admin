@@ -6,8 +6,7 @@
       :collapsed-width="64"
       :width="220"
       :collapsed="collapsed"
-      show-trigger="bar"
-      :native-scrollbar="false"
+      content-class="sider-inner"
       @collapse="collapsed = true"
       @expand="collapsed = false"
     >
@@ -15,14 +14,28 @@
         <span class="logo-mark">副</span>
         <span v-if="!collapsed" class="logo-text">副食批发 · 管理端</span>
       </div>
-      <n-menu
-        :value="activeKey"
-        :collapsed="collapsed"
-        :collapsed-width="64"
-        :collapsed-icon-size="18"
-        :options="menuOptions"
-        :node-props="menuNodeProps"
-      />
+      <n-scrollbar class="sider-menu-scroll">
+        <n-menu
+          :value="activeKey"
+          :collapsed="collapsed"
+          :collapsed-width="64"
+          :collapsed-icon-size="18"
+          :options="menuOptions"
+          :node-props="menuNodeProps"
+        />
+      </n-scrollbar>
+      <div class="sider-footer">
+        <button
+          type="button"
+          class="sider-toggle-btn"
+          :class="{ collapsed }"
+          :title="collapsed ? '展开菜单' : '收起菜单'"
+          @click="collapsed = !collapsed"
+        >
+          <n-icon :component="collapsed ? LayoutSidebarLeftExpand : LayoutSidebarLeftCollapse" size="18" />
+          <span v-if="!collapsed">收起菜单</span>
+        </button>
+      </div>
     </n-layout-sider>
 
     <n-layout content-class="main-scroll">
@@ -129,6 +142,7 @@ import {
   Dashboard, ShoppingCart, Tag, Users, BuildingCommunity,
   ClipboardList, Cash, Settings, ChevronDown, Power, UserCircle, Lock, Truck,
   Plus, Package, Tags, UserCheck, Medal, MapPin, TrendingUp, Printer, Coin, Wallet, ShieldCheck, FileSearch, ChartLine, BuildingFactory, ClipboardPlus, ReceiptRefund, FileInvoice, Route, Sun, Moon, DeviceMobile,
+  LayoutSidebarLeftCollapse, LayoutSidebarLeftExpand,
 } from '@vicons/tabler'
 import { accountApi, globalSearchApi } from '@/api'
 import NotificationBell from '@/components/NotificationBell.vue'
@@ -723,7 +737,7 @@ watch(() => tabStore.cachedKeys, (keys) => {
 
 <style scoped>
 .logo {
-  height: 60px; display: flex; align-items: center; padding: 0 18px;
+  height: 60px; display: flex; align-items: center; padding: 0 18px; flex-shrink: 0;
   color: var(--text-1); font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden;
 }
 .logo.collapsed { padding: 0; justify-content: center; }
@@ -735,12 +749,25 @@ watch(() => tabStore.cachedKeys, (keys) => {
   box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
 }
 .logo.collapsed .logo-mark { margin-right: 0; }
+:deep(.sider-inner) {
+  display: flex; flex-direction: column; height: 100%;
+  overflow: hidden !important;
+}
+.sider-menu-scroll { flex: 1; min-height: 0; }
+.sider-footer { flex-shrink: 0; padding: 8px; border-top: 1px solid var(--border); }
+.sider-toggle-btn {
+  width: 100%; height: 36px; border: none; border-radius: 8px; background: transparent;
+  color: var(--text-2); display: flex; align-items: center; justify-content: center;
+  gap: 8px; font-size: 13px; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.sider-toggle-btn:hover { background: var(--bg-hover); color: var(--primary); }
 .header {
   height: 56px; display: flex; align-items: center; justify-content: space-between;
   padding: 0 24px; background: var(--bg-card);
 }
 .header-left, .header-right { display: flex; align-items: center; gap: 12px; }
-.tab-bar { padding: 8px 20px 0; background: var(--bg-card); border-bottom: 1px solid var(--border); }
+.tab-bar { padding: 6px 6px 0; background: var(--bg-card); border-bottom: 1px solid var(--border); }
 .tab-label-hit { display: inline-flex; align-items: center; }
 /* 标签页：平铺风格，激活项用主色淡底 + 主色文字 */
 .tab-bar :deep(.n-tabs-tab) { border-radius: 8px 8px 0 0; }

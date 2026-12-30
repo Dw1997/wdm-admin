@@ -1,5 +1,5 @@
 <template>
-  <div class="vendor-tx-layout">
+  <div class="page-container vendor-tx-layout">
     <!-- 左侧：供应商列表（独立滚动） -->
     <aside class="vendor-sidebar">
       <div class="sidebar-header">
@@ -451,7 +451,8 @@ onMounted(async () => {
 .vendor-tx-layout {
   display: flex;
   gap: 16px;
-  height: calc(100vh - 96px);
+  box-sizing: border-box;
+  height: calc(100vh - 120px);
   min-height: 520px;
   overflow: hidden;
 }

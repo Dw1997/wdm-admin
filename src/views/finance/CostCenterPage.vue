@@ -1,6 +1,6 @@
 <template>
   <div class="page-container cost-center">
-    <div class="page-header">
+    <div class="card-section page-header">
       <h2 class="page-title">成本中心</h2>
       <div class="header-right">
         <div class="month-switch">
@@ -619,10 +619,7 @@ onMounted(loadAll)
   position: sticky;
   top: 0;
   z-index: 20;
-  margin: -12px -16px 0;
-  padding: 12px 16px;
-  background: var(--bg-page);
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 0;
 }
 .header-right { display: flex; align-items: center; gap: 8px; }
 .month-switch {

@@ -1,6 +1,6 @@
 <template>
   <div class="page-container commission-setting">
-    <div class="page-header">
+    <div class="card-section page-header">
       <div>
         <h2 class="page-title">提成设置</h2>
         <p class="page-sub">
@@ -993,6 +993,9 @@ onMounted(async () => {
 .commission-setting > .page-header,
 .commission-setting > .rule-bar {
   flex: none;
+}
+.commission-setting > .page-header {
+  margin-bottom: 12px;
 }
 .page-sub {
   margin: 4px 0 0;

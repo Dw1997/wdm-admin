@@ -1,6 +1,6 @@
 <template>
-  <div class="page-wrap">
-    <div class="page-header">
+  <div class="page-container page-wrap">
+    <div class="page-header card-section">
       <div>
         <h2 class="page-title">优惠券管理</h2>
         <div class="page-sub">管理节日优惠券、运费补贴券、差额补贴券、拉新奖励券的模板与发放核销</div>
@@ -1091,14 +1091,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.page-wrap {
-  padding: 16px 20px;
-}
 .page-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
 }
 .page-title {
   margin: 0;

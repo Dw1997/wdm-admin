@@ -1,6 +1,6 @@
 <template>
   <div class="page-container trip-form-page">
-    <div class="page-header">
+    <div class="card-section page-header">
       <div>
         <n-button text type="primary" class="back-link" @click="goBack">← 返回出车列表</n-button>
         <h2 class="page-title">{{ isEdit ? '修改出车' : '安排出车' }}</h2>
@@ -392,6 +392,7 @@ onMounted(init)
 </script>
 
 <style scoped>
+.trip-form-page > .page-header { margin-bottom: 12px; }
 .back-link { margin-bottom: 4px; padding: 0; }
 .subtitle { margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
 .block-alert { margin-bottom: 12px; }

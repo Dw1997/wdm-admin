@@ -1,5 +1,5 @@
 <template>
-  <div class="payment-records-page">
+  <div class="page-container payment-records-page">
     <n-card title="支付记录" size="small">
       <template #header-extra>
         <n-space>

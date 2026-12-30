@@ -1,6 +1,6 @@
 <template>
   <div class="page-container credit-page">
-    <div class="page-header">
+    <div class="card-section page-header">
       <div>
         <h2 class="page-title">客户账期</h2>
         <p class="sub">谁欠多少、欠了多久、还有哪几张单没平。点「核账」把钱平到具体账单上。</p>
@@ -103,7 +103,7 @@
         size="small"
         :bordered="false"
         :single-line="false"
-        :scroll-x="1300"
+        :scroll-x="1360"
       />
       <div class="pagination-bar">
         <span>共 {{ total }} 家</span>
@@ -122,6 +122,12 @@
       :customer-id="ledgerCustomer?.id ?? null"
       :customer-name="ledgerCustomer?.name ?? ''"
     />
+
+    <PaymentSlipDrawer
+      v-model:show="slipShow"
+      :customer-id="slipCustomer?.id ?? null"
+      :customer-name="slipCustomer?.name ?? ''"
+    />
   </div>
 </template>
 
@@ -132,6 +138,7 @@ import { NButton, NTag, type DataTableColumns } from 'naive-ui'
 import { adminCustomerApi, financeApi } from '@/api'
 import { formatDate, formatMoney } from '@/utils/format'
 import LedgerDrawer from '@/components/LedgerDrawer.vue'
+import PaymentSlipDrawer from '@/components/PaymentSlipDrawer.vue'
 import type { AccountRow, AccountSummary, SalesOption } from '@/types'
 
 const route = useRoute()
@@ -145,6 +152,8 @@ const summary = ref<AccountSummary | null>(null)
 const salesOptions = ref<{ label: string; value: number }[]>([])
 const ledgerShow = ref(false)
 const ledgerCustomer = ref<{ id: number; name: string } | null>(null)
+const slipShow = ref(false)
+const slipCustomer = ref<{ id: number; name: string } | null>(null)
 
 const filters = reactive({
   keyword: '',
@@ -278,10 +287,11 @@ const columns: DataTableColumns<AccountRow> = [
   {
     title: '操作',
     key: 'actions',
-    width: 130,
+    width: 190,
     fixed: 'right',
-    render: (r) =>
-      h('div', { class: 'acts' }, [
+    render: (r) => {
+      const settled = Number(r.balance) <= 0 && Number(r.pending_amount) <= 0
+      return h('div', { class: 'acts' }, [
         h(
           NButton,
           {
@@ -300,6 +310,20 @@ const columns: DataTableColumns<AccountRow> = [
           {
             text: true,
             size: 'small',
+            disabled: settled,
+            title: settled ? '该客户当前已结清，无待收欠款' : undefined,
+            onClick: (e: Event) => {
+              e.stopPropagation()
+              openPaymentSlip(r)
+            },
+          },
+          { default: () => '收款单' },
+        ),
+        h(
+          NButton,
+          {
+            text: true,
+            size: 'small',
             onClick: (e: Event) => {
               e.stopPropagation()
               openLedger(r)
@@ -307,7 +331,8 @@ const columns: DataTableColumns<AccountRow> = [
           },
           { default: () => '流水' },
         ),
-      ]),
+      ])
+    },
   },
 ]
 
@@ -325,6 +350,11 @@ function goSettle(id: number) {
 function openLedger(row: AccountRow) {
   ledgerCustomer.value = { id: row.customer_id, name: row.name }
   ledgerShow.value = true
+}
+
+function openPaymentSlip(row: AccountRow) {
+  slipCustomer.value = { id: row.customer_id, name: row.name }
+  slipShow.value = true
 }
 
 function pickBucket(bucket: typeof filters.bucket) {
@@ -378,6 +408,7 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page-header { margin-bottom: 12px; }
 .sub {
   margin: 4px 0 0;
   font-size: 12px;

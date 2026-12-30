@@ -767,7 +767,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.record-page { height: 100%; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 12px 16px 84px; overflow: hidden; }
+.record-page { height: 100%; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 6px 6px 84px; overflow: hidden; }
 .record-page > .n-card:first-child { flex: 0 0 auto; }
 .product-card { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .product-card :deep(.n-card__content) { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding-bottom: 12px; }

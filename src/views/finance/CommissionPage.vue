@@ -1,6 +1,6 @@
 <template>
   <div class="page-container commission-page">
-    <div class="page-header">
+    <div class="card-section page-header">
       <div>
         <h2 class="page-title">销售提成</h2>
         <p class="page-sub">
@@ -994,6 +994,9 @@ onMounted(loadAll)
 <style scoped>
 .commission-page {
   padding-bottom: 24px;
+}
+.page-header {
+  margin-bottom: 12px;
 }
 .page-sub {
   margin: 4px 0 0;

@@ -1,7 +1,7 @@
 <template>
   <div class="page-container dashboard">
     <!-- 顶栏：标题 + 日期 + 自动刷新状态 -->
-    <div class="dash-header">
+    <div class="dash-header card-section">
       <div class="dash-header-left">
         <h2 class="page-title">数据看板</h2>
         <span class="today-date">{{ todayDateText }}</span>
@@ -675,7 +675,7 @@ function go(path: string, query?: Record<string, string>) {
 
 <style scoped>
 .dashboard { display: flex; flex-direction: column; gap: 14px; }
-.dash-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dash-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 0; }
 .dash-header-left { display: flex; align-items: baseline; gap: 10px; }
 .today-date { font-size: 12px; color: var(--text-3); }
 .header-right { display: flex; align-items: center; gap: 10px; }

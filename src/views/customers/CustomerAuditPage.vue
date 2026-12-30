@@ -74,6 +74,39 @@
         <n-button type="error" :loading="saving" @click="onReject">确认驳回</n-button>
       </template>
     </n-modal>
+
+    <n-modal v-model:show="mergeVisible" title="关联到已有老客户" preset="card" style="width: 560px">
+      <n-form label-placement="left" label-width="100">
+        <n-form-item label="客户名称">{{ target?.name || '—' }}</n-form-item>
+        <n-form-item label="手机号">{{ formatPhone(target?.phone ?? undefined) || '无手机号' }}</n-form-item>
+        <n-form-item label="微信绑定">
+          <n-tag size="small" :type="target?.wechat_bound ? 'success' : 'default'">
+            {{ target?.wechat_bound ? '已绑定' : '未绑定' }}
+          </n-tag>
+        </n-form-item>
+        <n-form-item label="关联老客户" required>
+          <n-select
+            :value="mergeTargetId"
+            clearable
+            filterable
+            :filter="pinyinSelectFilter"
+            :options="mergeCustomerOpts"
+            placeholder="搜索客户名称、手机号或地区"
+            @update:value="onMergeTargetChange"
+          />
+        </n-form-item>
+      </n-form>
+      <template v-if="selectedMergeTarget?.wechat_bound">
+        <n-alert type="warning" :bordered="false" style="margin-bottom: 12px">
+          老客户「{{ selectedMergeTarget.name }}」已绑定微信号，勾选「替换原微信绑定」后，其原微信号将被强制下线，当前客户将接管该微信绑定。
+        </n-alert>
+        <n-checkbox v-model:checked="replaceWechat">替换原微信绑定</n-checkbox>
+      </template>
+      <template #footer>
+        <n-button @click="mergeVisible = false">取消</n-button>
+        <n-button type="primary" :loading="saving" :disabled="!mergeCanSubmit" @click="onMerge">确认关联</n-button>
+      </template>
+    </n-modal>
   </div>
 </template>
 
@@ -81,7 +114,7 @@
 import { pinyinSelectFilter } from '@/utils/pinyin'
 import { h, ref, reactive, computed, onMounted } from 'vue'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
-import { adminCustomerApi, customerTagApi, levelApi } from '@/api'
+import { adminCustomerApi, customerTagApi, levelApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { formatPhone } from '@/utils/format'
 import type { AdminCustomer, CheckoutPayMode, CustomerTag, LevelConfig, SalesOption } from '@/types'
 import RegionPicker from '@/components/RegionPicker.vue'
@@ -99,6 +132,9 @@ const activeCustomers = ref<AdminCustomer[]>([])
 const target = ref<AdminCustomer | null>(null)
 const approveVisible = ref(false)
 const rejectVisible = ref(false)
+const mergeVisible = ref(false)
+const mergeTargetId = ref<number | null>(null)
+const replaceWechat = ref(false)
 const rejectReason = ref('')
 const approveForm = reactive<{
   name: string
@@ -133,6 +169,24 @@ const referrerOpts = computed<SelectOption[]>(() =>
     .filter((c) => !c.is_system && c.id !== target.value?.id)
     .map((c) => ({ label: `${c.name}${c.phone ? `（${c.phone}）` : ''}`, value: c.id })),
 )
+const mergeCustomerOpts = computed<SelectOption[]>(() =>
+  activeCustomers.value
+    .filter((c) => !c.is_system && c.id !== target.value?.id)
+    .map((c) => {
+      const extra = [
+        c.phone || '',
+        [c.province, c.city, c.district, c.town].filter(Boolean).join(''),
+      ].filter(Boolean).join('，')
+      return {
+        label: `${c.name}${extra ? `（${extra}）` : ''}${c.wechat_bound ? '[已绑微信]' : '[未绑微信]'}`,
+        value: c.id,
+      }
+    }),
+)
+const selectedMergeTarget = computed(() => activeCustomers.value.find((c) => c.id === mergeTargetId.value) ?? null)
+const mergeCanSubmit = computed(
+  () => mergeTargetId.value != null && (!selectedMergeTarget.value?.wechat_bound || replaceWechat.value),
+)
 
 function formatTime(v?: string | null) {
   return v ? v.slice(0, 16).replace('T', ' ') : '—'
@@ -157,13 +211,17 @@ const columns = computed<DataTableColumns<AdminCustomer>>(() => {
     )
   }
   base.push({
-    title: '操作', key: 'actions', width: tab.value === 'pending' ? 140 : 100, fixed: 'right',
+    title: '操作', key: 'actions', width: tab.value === 'pending' ? 220 : 180, fixed: 'right',
     render: (r) => h('div', { style: 'display:flex;gap:8px' }, tab.value === 'pending'
       ? [
         h(NButton, { size: 'small', type: 'primary', onClick: () => openApprove(r) }, { default: () => '通过' }),
         h(NButton, { size: 'small', type: 'error', onClick: () => openReject(r) }, { default: () => '驳回' }),
+        h(NButton, { size: 'small', secondary: true, type: 'info', onClick: () => openMerge(r) }, { default: () => '关联老客户' }),
       ]
-      : [h(NButton, { size: 'small', type: 'primary', onClick: () => openApprove(r) }, { default: () => '重新通过' })]),
+      : [
+        h(NButton, { size: 'small', type: 'primary', onClick: () => openApprove(r) }, { default: () => '重新通过' }),
+        h(NButton, { size: 'small', secondary: true, type: 'info', onClick: () => openMerge(r) }, { default: () => '关联老客户' }),
+      ]),
   })
   return base
 })
@@ -250,12 +308,53 @@ async function onReject() {
   } finally { saving.value = false }
 }
 
+function openMerge(r: AdminCustomer) {
+  target.value = r
+  mergeTargetId.value = null
+  replaceWechat.value = false
+  mergeVisible.value = true
+}
+
+function onMergeTargetChange(v: number | null) {
+  mergeTargetId.value = v
+  replaceWechat.value = false
+}
+
+async function onMerge() {
+  if (!target.value) return
+  if (mergeTargetId.value == null) {
+    message.warning('请选择要关联的老客户')
+    return
+  }
+  const chosen = selectedMergeTarget.value
+  if (chosen?.wechat_bound && !replaceWechat.value) {
+    message.warning('该老客户已绑定微信号，需勾选「替换原微信绑定」')
+    return
+  }
+  saving.value = true
+  try {
+    await adminCustomerApi.mergeToExisting(target.value.id, {
+      target_customer_id: mergeTargetId.value,
+      replace_wechat: replaceWechat.value,
+    })
+    message.success(`已关联到老客户「${chosen?.name ?? ''}」`)
+    mergeVisible.value = false
+    await Promise.all([load(), loadActiveCustomers()])
+  } finally { saving.value = false }
+}
+
+function loadActiveCustomers() {
+  return fetchAllPages((p) =>
+    adminCustomerApi.list({ status: 'active', page: p, page_size: PAGE_SIZE }),
+  ).then((list) => { activeCustomers.value = list })
+}
+
 onMounted(async () => {
-  ;[levels.value, tags.value, salesList.value, activeCustomers.value] = await Promise.all([
+  ;[levels.value, tags.value, salesList.value] = await Promise.all([
     levelApi.list(),
     customerTagApi.list({ is_active: true }),
     adminCustomerApi.salesOptions(),
-    adminCustomerApi.list({ status: 'active', page_size: 200 }),
+    loadActiveCustomers(),
   ])
   load()
 })

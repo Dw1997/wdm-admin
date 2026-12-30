@@ -1,6 +1,6 @@
 <template>
   <div class="page-container trip-detail-page">
-    <div class="page-header">
+    <div class="card-section page-header">
       <div>
         <n-button text type="primary" class="back-link" @click="router.push('/delivery/trips')">← 返回出车列表</n-button>
         <div class="title-row">
@@ -786,6 +786,7 @@ onMounted(reloadAll)
 </script>
 
 <style scoped>
+.trip-detail-page > .page-header { margin-bottom: 12px; }
 .back-link { margin-bottom: 6px; padding-left: 0; }
 .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .subtitle { margin: 5px 0 0; color: var(--text-3); font-size: 12.5px; }

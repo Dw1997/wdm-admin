@@ -351,6 +351,8 @@ export const adminCustomerApi = {
   setCredit: (id: number, payload: CustomerCreditPayload) => put<CustomerResult>(`/customers/${id}/credit`, payload),
   creditLogs: (id: number) => get<CreditLog[]>(`/customers/${id}/credit-logs`),
   audit: (id: number, payload: CustomerAuditPayload) => post<CustomerResult>(`/customers/${id}/audit`, payload),
+  mergeToExisting: (id: number, data: { target_customer_id: number; replace_wechat?: boolean }) =>
+    post<CustomerResult>(`/customers/${id}/merge-to-existing`, data),
   get: (id: number) => get<AdminCustomer>(`/customers/${id}`),
   update: (id: number, payload: CustomerUpdatePayload) => put<AdminCustomer>(`/customers/${id}`, payload),
   remove: (id: number) => del<void>(`/customers/${id}`),

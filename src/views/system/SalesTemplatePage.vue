@@ -1,6 +1,6 @@
 <template>
   <div class="page-container sales-template-page">
-    <div class="page-head">
+    <div class="page-head card-section">
       <div>
         <h2>销售单模板</h2>
         <p class="sub">自定义销售单图片的纸张比例、抬头、表格列、底部地址/收款账号与签收栏，保存后立即应用于订单详情页的电子单据图片。</p>
