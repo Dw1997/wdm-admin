@@ -782,6 +782,7 @@ watch(() => tabStore.cachedKeys, (keys) => {
 :deep(.main-scroll) { display: flex; flex-direction: column; overflow: hidden; }
 .header, .tab-bar { flex-shrink: 0; }
 .content { flex: 1; min-height: 0; padding: 0; background: var(--bg-page); }
+.content > :deep(.n-scrollbar) > .n-scrollbar-rail--vertical { display: none; }
 .full-height-content :deep(.n-scrollbar-content) { height: 100%; min-height: 0; }
 .fade-enter-active, .fade-leave-active { transition: opacity 0.15s ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
