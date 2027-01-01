@@ -538,6 +538,7 @@ function renderCanvasCore(
     if (computed.freightLabel) segs.push(computed.freightLabel)
     if (computed.discount > 0) segs.push(`抹零：-¥${fmt2(computed.discount)}`)
     if (computed.returned > 0) segs.push(`退货冲抵：-¥${fmt2(computed.returned)}`)
+    if (Number(order.vendor_offset_amount) > 0) segs.push(`供应商互抵：¥${fmt2(Number(order.vendor_offset_amount))}`)
     segs.push(`已收：¥${fmt2(order.paid_amount)}`)
     segs.push(Number(order.unpaid_amount || 0) > 0 ? `剩余应收：¥${fmt2(order.unpaid_amount)}` : '已付清')
     const font = `${el.fontSize}px ${FONT}`

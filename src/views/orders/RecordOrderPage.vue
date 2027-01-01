@@ -1,6 +1,6 @@
 <template>
   <div ref="recordPageRef" class="record-page">
-    <n-card size="small">
+    <n-card size="small" :inert="locked">
       <template #header>
         <div class="card-header-bar">
           <span class="card-title">录单</span>
@@ -62,20 +62,25 @@
       </div>
       <div v-if="deliveryMode === 'freight'" class="dispatch-row">
         <label class="dispatch-field line-field">物流线路
-          <n-select v-model:value="freightLineId" size="small" :options="freightOptions" clearable :disabled="markDelivered"
-            :placeholder="markDelivered ? '已送达，不排批次' : '按客户送货乡镇匹配'" @update:value="onFreightLineChange" />
+          <n-input v-if="markDelivered" size="small" disabled value="自动匹配" />
+          <n-select v-else v-model:value="freightLineId" size="small" :options="freightOptions" clearable
+            placeholder="按客户送货乡镇匹配" @update:value="onFreightLineChange" />
         </label>
-        <label class="dispatch-field date-field">发运日期<n-date-picker v-model:formatted-value="shipDate" type="date" value-format="yyyy-MM-dd" size="small" :disabled="markDelivered" /></label>
+        <label class="dispatch-field date-field">发运日期
+          <n-input v-if="markDelivered" size="small" disabled :value="deliveredAt?.slice(0, 10)" placeholder="按送达日期" />
+          <n-date-picker v-else v-model:formatted-value="shipDate" type="date" value-format="yyyy-MM-dd" size="small" :is-date-disabled="isPastShipDate" />
+        </label>
         <label class="dispatch-field mode-field">运费承担
           <n-select v-model:value="freightMode" size="small" :options="freightModeOptions" />
         </label>
         <label class="dispatch-field cost-field">预计运费<n-input v-model:value="freightCost" size="small" placeholder="留空按 0 元" /></label>
-        <span v-if="!markDelivered && !freightOptions.length" class="hint warning">该客户送货乡镇没有物流线路覆盖，不能发物流。</span>
-        <span v-else-if="!markDelivered" class="hint">未填运费表示店家不出运费，按 0 元计算。</span>
+        <span v-if="markDelivered" class="hint">保存即交车，匹配线路后挂送达日末班。</span>
+        <span v-else-if="!freightOptions.length" class="hint warning">该客户送货乡镇没有物流线路覆盖，不能发物流。</span>
+        <span v-else class="hint">未填运费表示店家不出运费，按 0 元计算。</span>
       </div>
     </n-card>
 
-    <n-card class="product-card" size="small">
+    <n-card class="product-card" size="small" :inert="locked">
       <template #header>
         <div class="product-header-bar">
           <span class="card-title">商品明细</span>
@@ -123,9 +128,9 @@
               </td>
               <td class="sku-cell"><n-select v-model:value="row.skuId" :ref="(el) => setRowRef(skuSelectRefs, row.key, el)"
                 :options="row.skus.map(s => ({label: skuName(s), value: s.id}))"
-                :disabled="!row.spuId" @update:value="() => { normalizeRowQty(row); quoteRows([row]) }" /></td>
+                :disabled="!row.spuId" @update:value="changeSku(row)" /></td>
               <td class="num-cell">
-                <n-input v-model:value="row.quantity" :ref="(el) => setRowRef(qtyInputRefs, row.key, el)" :disabled="!row.skuId" :allow-input="allowQtyInput(rowAllowDecimal(row))" @blur="() => quoteRows([row])" @keyup.enter="focusNext(index)">
+                <n-input v-model:value="row.quantity" :ref="(el) => setRowRef(qtyInputRefs, row.key, el)" :disabled="!row.skuId" :allow-input="allowQtyInput(rowAllowDecimal(row))" @blur="onQuantityBlur($event, row)" @keyup.enter="focusNext(index)">
                   <template v-if="row.skuId" #suffix>
                     <span class="input-hint" :class="{ warning: Number(row.stockAvailable || 0) < Number(row.quantity) }">库存 {{ row.stockAvailable != null ? formatQty(row.stockAvailable) : '—' }}</span>
                   </template>
@@ -133,7 +138,7 @@
               </td>
               <td class="price-cell">
                 <div class="price-inline">
-                  <n-input v-model:value="row.unitPrice" :disabled="!row.skuId" :allow-input="allowQtyInput(true)" @blur="confirmPrice(row)">
+                  <n-input v-model:value="row.unitPrice" :disabled="!row.quotedPrice" :allow-input="allowQtyInput(true)" @update:value="row.editing = 'price'" @blur="confirmPrice(row)">
                     <template v-if="row.skuId" #suffix>
                       <span class="input-hint">{{ row.manual ? '手改' : priceSourceLabel(row.priceSource) }}</span>
                     </template>
@@ -141,7 +146,7 @@
                   <n-checkbox v-if="row.manual" v-model:checked="row.savePrice" size="small" class="save-price-check">以后也按此价</n-checkbox>
                 </div>
               </td>
-              <td class="money-cell"><n-input v-model:value="row.costPrice" :disabled="!row.skuId" :allow-input="allowQtyInput(true)" @blur="confirmCost(row)" /></td>
+              <td class="money-cell"><n-input v-model:value="row.costPrice" :disabled="!row.quotedPrice || savingCost" :allow-input="allowCostInput" @update:value="row.editing = 'cost'" @blur="confirmCost(row)" /></td>
               <td class="supplier-cell"><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId" filterable :filter="pinyinSelectFilter" placeholder="选择供应商" /></td>
               <td class="money-cell text-cell">¥{{ lineAmount(row) }}</td><td class="money-cell text-cell">¥{{ lineProfit(row) }}</td>
               <td class="op-cell"><n-button v-if="row.skuId" text type="error" @click="removeRow(index)">删除</n-button></td>
@@ -151,23 +156,27 @@
       </div>
     </n-card>
     <div class="action-bar">
-      <label class="remark">备注<n-input v-model:value="remark" size="small" placeholder="送货说明" /></label>
+      <label class="remark" :inert="locked">备注<n-input v-model:value="remark" size="small" placeholder="送货说明" /></label>
       <template v-if="markDelivered">
-        <label class="pay">本次收款<n-input v-model:value="payAmount" size="small" placeholder="留空挂应收" /></label>
-        <label class="pay">方式<n-select v-model:value="payMethod" :options="paymentMethods" size="small" /></label>
+        <label class="pay" :inert="locked">本次收款<n-input v-model:value="payAmount" size="small" placeholder="留空挂应收" /></label>
+        <label class="pay" :inert="locked">方式<n-select v-model:value="payMethod" :options="paymentMethods" size="small" /></label>
       </template>
       <div class="totals">
         <span>货款 ¥{{ goodsTotal }}</span>
         <span v-if="couponDeductNum > 0" style="color: #d03050">优惠券 −¥{{ couponDeduct }}</span>
-        <span v-if="couponDeductNum > 0">应收 ¥{{ netReceivable }}</span>
+        <span v-if="couponDeductNum > 0 || freightOffset > 0">应收 ¥{{ netReceivable }}</span>
         <span>商品成本 ¥{{ goodsCost }}</span>
         <span>预计运费 ¥{{ sellerFreight }}</span><strong>预计总利润 ¥{{ totalProfit }}</strong>
       </div>
-      <div class="footer">
-        <n-checkbox v-model:checked="confirmPurchases" size="small" class="confirm-purchase-check" title="仅确认外部供应商（挂账）商品，自己进货自动跳过">保存时确认拿货</n-checkbox>
-        <n-button :loading="saving" @click="save('stay')">保存</n-button>
-        <n-button secondary type="primary" :loading="saving" @click="save('detail')">保存并查看详情</n-button>
-        <n-button type="primary" :loading="saving" @click="save('next')">保存并录下一单</n-button>
+      <div v-if="savedOrder" class="footer">
+        <span>已保存 {{ savedOrder }}</span>
+        <n-button type="primary" @click="nextOrder">录下一单</n-button>
+      </div>
+      <div v-else class="footer">
+        <n-checkbox v-model:checked="confirmPurchases" :disabled="saving" size="small" class="confirm-purchase-check" title="仅确认外部供应商（挂账）商品，自己进货自动跳过">保存时确认拿货</n-checkbox>
+        <n-button :loading="saving" :disabled="busy" @click="save('stay')">保存</n-button>
+        <n-button secondary type="primary" :loading="saving" :disabled="busy" @click="save('detail')">保存并查看详情</n-button>
+        <n-button type="primary" :loading="saving" :disabled="busy" @click="save('next')">保存并录下一单</n-button>
       </div>
     </div>
   </div>
@@ -180,6 +189,7 @@ import { useRoute, useRouter } from 'vue-router'
 import dayjs from 'dayjs'
 import type { InputInst, SelectInst } from 'naive-ui'
 import { adminCustomerApi, couponApi, deliveryApi, fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
+import { costCents, costUnits, salesCents, skuProfit } from '@/utils/orderProfit'
 import { allowQtyInput, formatQty } from '@/utils/quantity'
 import { useWarningNotifier } from '@/utils/warnings'
 import type { AdminCustomer, AvailableCoupon, CustomerAccount, FrequentSku, PriceQuoteItem, ProductSKU, ProductSPU, RecordUpcomingTrips, RecordOrderPayload } from '@/types'
@@ -192,6 +202,8 @@ interface Row {
   priceSource: string; minPrice: string; manual: boolean; savePrice: boolean
   stockAvailable: string | null
   supplierId: number
+  quoteVersion: number
+  editing?: 'price' | 'cost'
 }
 
 const message = useMessage()
@@ -249,11 +261,19 @@ function setRowRef<T extends SelectInst | InputInst>(map: Map<number, T>, key: n
   else map.set(key, el as T)
 }
 let rowKey = 0
-const blank = (): Row => ({ key: ++rowKey, spuId: null, skuId: null, skus: [], quantity: '1', unitPrice: '', quotedPrice: '', costPrice: '', quotedCost: '', priceSource: '', minPrice: '', manual: false, savePrice: false, stockAvailable: null, supplierId: 0 })
+const blank = (): Row => ({ key: ++rowKey, spuId: null, skuId: null, skus: [], quantity: '1', unitPrice: '', quotedPrice: '', costPrice: '', quotedCost: '', priceSource: '', minPrice: '', manual: false, savePrice: false, stockAvailable: null, supplierId: 0, quoteVersion: 0 })
 const rows = ref<Row[]>([blank()])
 const saving = ref(false)
+const savedOrder = ref('')
+const locked = computed(() => saving.value || !!savedOrder.value)
+const savingCost = ref(false)
+const pending = ref(0)
+const busy = computed(() => pending.value > 0 || savingCost.value)
+let customerVersion = 0
+let submission: { draft: string; key: string; payload: RecordOrderPayload } | null = null
 const customer = computed(() => customers.value.find(c => c.id === customerId.value))
-const customerOptions = computed(() => customers.value.map(c => ({ label: `${c.name} ${c.phone || ''}`, value: c.id })))
+const customerOptions = computed(() => (customerSearchQuery.value.trim() ? customerSearchResults.value : customers.value)
+  .map(c => ({ label: `${c.name} ${c.phone || ''}`, value: c.id })))
 const productOptions = computed(() => productSearchResults.value.map(p => ({ label: p.name, value: p.id })))
 function fallbackProductOption(value: string | number) {
   const spu = spuCache.get(Number(value))
@@ -268,15 +288,26 @@ const freightOptions = computed(() => (upcoming.value?.freight_lines || []).map(
   value: option.line_id,
 })))
 const selectedFreight = computed(() => upcoming.value?.freight_lines.find(option => option.line_id === freightLineId.value) || null)
+const businessToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+const isPastShipDate = (timestamp: number) => dayjs(timestamp).format('YYYY-MM-DD') < businessToday()
 function onFreightLineChange() {
   shipDate.value = selectedFreight.value?.ship_date || null
 }
 const activeRows = computed(() => rows.value.filter(r => r.skuId))
 const decimal = (value: string) => Number(value) || 0
 const money = (value: number) => value.toFixed(2)
-const lineAmount = (row: Row) => money(decimal(row.quantity) * decimal(row.unitPrice))
-const lineProfit = (row: Row) => money(decimal(row.quantity) * (decimal(row.unitPrice) - decimal(row.costPrice)))
-const goodsTotal = computed(() => money(activeRows.value.reduce((sum, row) => sum + decimal(lineAmount(row)), 0)))
+const allowCostInput = (value: string) => /^\d*(?:\.\d{0,4})?$/.test(value)
+const lineAmount = (row: Row) => money(salesCents(row.quantity, row.unitPrice) / 100)
+const lineProfit = (row: Row) => skuProfit(row.quantity, row.unitPrice, row.costPrice)
+// 同一规格合量后再按分舍入，与服务端订单行保持一致。
+const goodsTotal = computed(() => {
+  const amounts = new Map<number, number>()
+  for (const row of activeRows.value) {
+    const amount = Math.round(decimal(row.unitPrice) * 100) * Math.round(decimal(row.quantity) * 100)
+    amounts.set(row.skuId!, (amounts.get(row.skuId!) || 0) + amount)
+  }
+  return money([...amounts.values()].reduce((sum, amount) => sum + Math.round(amount / 100), 0) / 100)
+})
 const availableCoupons = ref<AvailableCoupon[]>([])
 const selectedCouponId = ref<number | null>(null)
 const couponSelectOptions = computed(() => {
@@ -286,7 +317,7 @@ const couponSelectOptions = computed(() => {
     const usable = total >= threshold
     const diff = Math.max(0, threshold - total).toFixed(2)
     return {
-      label: `${c.name}（减¥${Number(c.amount).toFixed(2)}${threshold > 0 ? `，满¥${threshold.toFixed(0)}` : '，无门槛'}${usable ? '' : ` · 差¥${diff}`}）`,
+      label: `${c.name}（减¥${Number(c.amount).toFixed(2)}${threshold > 0 ? `，满¥${threshold.toFixed(2)}` : '，无门槛'}${usable ? '' : ` · 差¥${diff}`}）`,
       value: c.id,
       disabled: !usable,
     }
@@ -301,7 +332,9 @@ const couponDeductNum = computed(() => {
   return Math.min(Number(selectedCoupon.value.amount || 0), total)
 })
 const couponDeduct = computed(() => money(couponDeductNum.value))
-const netReceivable = computed(() => money(Math.max(0, decimal(goodsTotal.value) - couponDeductNum.value)))
+const freightOffset = computed(() => deliveryMode.value === 'freight' && freightMode.value === 'deduct' ? decimal(freightCost.value) : 0)
+const beforeCoupon = computed(() => Math.max(0, decimal(goodsTotal.value) - freightOffset.value))
+const netReceivable = computed(() => money(Math.max(0, beforeCoupon.value - couponDeductNum.value)))
 watch(goodsTotal, () => {
   if (selectedCouponId.value && selectedCoupon.value) {
     if (decimal(goodsTotal.value) < Number(selectedCoupon.value.min_order_amount || 0)) {
@@ -309,7 +342,7 @@ watch(goodsTotal, () => {
     }
   }
 })
-const goodsCost = computed(() => money(activeRows.value.reduce((sum, row) => sum + decimal(row.quantity) * decimal(row.costPrice), 0)))
+const goodsCost = computed(() => money(costCents(activeRows.value.reduce((sum, row) => sum + costUnits(row.quantity, row.costPrice), 0)) / 100))
 const sellerFreight = computed(() => deliveryMode.value === 'freight' && freightMode.value !== 'customer_paid' ? money(decimal(freightCost.value)) : '0.00')
 const totalProfit = computed(() => money(decimal(goodsTotal.value) - couponDeductNum.value - decimal(goodsCost.value) - decimal(sellerFreight.value)))
 const skuName = (sku: ProductSKU) => Object.values(sku.specs || {}).join(' / ') || sku.base_unit || `SKU ${sku.id}`
@@ -332,12 +365,12 @@ function clearCustomerDebounce() {
   customerPendingKeyword = null
 }
 function runCustomerSearch(keyword: string): Promise<void> {
-  const token = ++customerSearchToken
+  const token = customerSearchToken
   const task = (async () => {
     try {
-      const selected = customer.value
       const found = await adminCustomerApi.list({ keyword: keyword || undefined, status: 'active', page_size: 20 })
       if (token !== customerSearchToken) return
+      const selected = customer.value
       customerSearchResults.value = found
       customers.value = selected && !found.some(c => c.id === selected.id) ? [selected, ...found] : found
     }
@@ -355,6 +388,8 @@ function flushCustomerSearch(): Promise<void> | null {
   return runCustomerSearch(keyword)
 }
 function searchCustomers(keyword: string): Promise<void> {
+  customerSearchToken++
+  customerSearchResults.value = []
   customerSearchQuery.value = keyword
   clearCustomerDebounce()
   if (!keyword.trim()) return runCustomerSearch(keyword)
@@ -368,9 +403,14 @@ function searchCustomers(keyword: string): Promise<void> {
   return Promise.resolve()
 }
 async function changeCustomer(id: number | null) {
+  const version = ++customerVersion
+  for (const row of rows.value) resetQuote(row)
+  payAmount.value = ''; freightCost.value = ''
+  freightLineId.value = null; shipDate.value = null
   account.value = null; upcoming.value = null; routeTripId.value = null; frequentSkus.value = []
   availableCoupons.value = []; selectedCouponId.value = null
   if (!id) return
+  pending.value++
   try {
     const [detail, balance, trips, frequent, couponRes] = await Promise.all([
       adminCustomerApi.get(id),
@@ -379,6 +419,7 @@ async function changeCustomer(id: number | null) {
       deliveryApi.frequentSkus(id),
       couponApi.customerAvailable(id, goodsTotal.value).catch(() => ({ items: [], recommended_coupon_id: null })),
     ])
+    if (version !== customerVersion) return
     customers.value = [detail, ...customers.value.filter(c => c.id !== id)]
     account.value = balance; upcoming.value = trips
     frequentSkus.value = frequent
@@ -391,18 +432,22 @@ async function changeCustomer(id: number | null) {
     if (deliveryMode.value === 'route' && !markDelivered.value) notifyTripStatus()
     await quoteRows()
   } catch { /* 请求层提示 */ }
+  finally { pending.value-- }
 }
 async function onCustomerTab(e: KeyboardEvent) {
   if (e.shiftKey) return
   const hasQuery = customerSearchQuery.value.trim().length > 0
   if (!hasQuery && customerId.value != null) return
   e.preventDefault()
+  const token = customerSearchToken
   const flushed = flushCustomerSearch()
   if (flushed) await flushed
   else if (customerSearchPromise) await customerSearchPromise
-  const target = customerSearchResults.value[0] || (!hasQuery ? customers.value[0] : undefined)
-  if (target && target.id !== customerId.value) {
-    customerSearchQuery.value = ''
+  if (token !== customerSearchToken) return
+  const target = customerSearchResults.value[0]
+  if (!target) return
+  customerSearchQuery.value = ''
+  if (target.id !== customerId.value) {
     customerId.value = target.id
     void changeCustomer(target.id)
   }
@@ -427,22 +472,29 @@ function clearProductDebounce() {
   productPendingKeyword = null
 }
 let searchToken = 0
+let barcodeRow: Row | null = null
 async function runProductSearch(keyword: string, row?: Row): Promise<void> {
-  const token = ++searchToken
+  const token = searchToken
   const task = (async () => {
     if (row && /^\d{8,}$/.test(keyword)) {
       try {
         const sku = await productApi.skuByBarcode(keyword)
         if (token !== searchToken) return
-        const spu = await getSpuCached(sku.spu_id)
-        await chooseProduct(row, spu.id)
+        const [spu, skus] = await Promise.all([getSpuCached(sku.spu_id), getSpuSkusCached(sku.spu_id)])
         if (token !== searchToken) return
-        skuToSpuCache.set(sku.id, spu.id)
+        if (sku.is_enabled === false || !skus.some(s => s.id === sku.id)) {
+          message.warning('该条码对应的规格已停用')
+          return
+        }
+        barcodeRow = row
+        row.spuId = spu.id
+        row.skus = skus
+        row.supplierId = spu.supplier_id || 0
         row.skuId = sku.id
-        normalizeRowQty(row)
-        await quoteRows([row])
+        if (rows.value.at(-1) === row) rows.value.push(blank())
+        await changeSku(row)
         return
-      } catch { /* 条码尚未输入完整时继续普通搜索 */ }
+      } catch { return /* 请求层提示，禁止用其他商品替换未命中的条码 */ }
     }
     try {
       const result = await productApi.spusPage({ keyword: keyword || undefined, page_size: 20 })
@@ -463,6 +515,9 @@ function flushProductSearch(row: Row): Promise<void> | null {
   return runProductSearch(keyword, row)
 }
 function searchProducts(keyword: string, row?: Row): Promise<void> {
+  searchToken++
+  productSearchResults.value = []
+  barcodeRow = null
   productSearchQuery.value = keyword
   clearProductDebounce()
   // 8 位及以上纯数字条码扫码即查；空关键词（初始化/清空）也立即查询
@@ -492,10 +547,13 @@ async function getSpuSkusCached(id: number): Promise<ProductSKU[]> {
   return skus
 }
 async function chooseProduct(row: Row, id: number | null) {
+  resetQuote(row)
   row.skuId = null; row.skus = []; row.supplierId = 0
   if (!id) return
+  pending.value++
   try {
     const [spu, skus] = await Promise.all([getSpuCached(id), getSpuSkusCached(id)])
+    if (row.spuId !== id) return
     row.supplierId = spu.supplier_id || 0
     row.skus = skus
     row.skuId = skus[0]?.id || null
@@ -509,27 +567,30 @@ async function chooseProduct(row: Row, id: number | null) {
       scrollTableToBottom()
     }
   } catch { /* 请求层提示 */ }
+  finally { pending.value-- }
 }
 async function onProductTab(e: KeyboardEvent, row: Row) {
   if (e.shiftKey) return
   const hasQuery = productSearchQuery.value.trim().length > 0
   if (!hasQuery && row.spuId != null) return
   e.preventDefault()
+  const token = searchToken
   const flushed = flushProductSearch(row)
   if (flushed) await flushed
   else if (productSearchPromise) await productSearchPromise
+  if (token !== searchToken) return
+  const scanned = barcodeRow === row
   const target = productSearchResults.value[0]
-  if (!target) {
-    focusNextField(e.target as HTMLElement | null)
-    return
-  }
+  if (!scanned && !target) return
   productSearchQuery.value = ''
   const el = e.target as HTMLElement | null
   el?.blur()
-  row.spuId = target.id
-  await chooseProduct(row, target.id)
+  if (!scanned && target) {
+    row.spuId = target.id
+    await chooseProduct(row, target.id)
+  }
   await nextTick()
-  if (row.skus.length > 1) {
+  if (!scanned && row.skus.length > 1) {
     skuSelectRefs.get(row.key)?.focus()
   } else if (row.skuId) {
     const qtyEl = qtyInputRefs.get(row.key)
@@ -540,6 +601,8 @@ async function onProductTab(e: KeyboardEvent, row: Row) {
   }
 }
 async function addFrequent(skuId: number) {
+  const version = customerVersion
+  pending.value++
   try {
     let spuId = skuToSpuCache.get(skuId)
     if (spuId == null) {
@@ -548,7 +611,8 @@ async function addFrequent(skuId: number) {
       skuToSpuCache.set(skuId, spuId)
     }
     const [spu, skus] = await Promise.all([getSpuCached(spuId), getSpuSkusCached(spuId)])
-    const row = rows.value.find(r => !r.skuId) || blank()
+    if (version !== customerVersion) return
+    const row = rows.value.find(r => !r.spuId) || blank()
     if (!rows.value.includes(row)) rows.value.push(row)
     row.spuId = spu.id
     row.supplierId = spu.supplier_id || 0
@@ -560,57 +624,81 @@ async function addFrequent(skuId: number) {
     await nextTick()
     if (tableWrapRef.value) tableWrapRef.value.scrollTop = tableWrapRef.value.scrollHeight
   } catch { /* 请求层提示 */ }
+  finally { pending.value-- }
 }
-let quoteToken = 0
+function resetQuote(row: Row) {
+  row.quoteVersion++
+  row.editing = undefined
+  row.unitPrice = row.quotedPrice = row.costPrice = row.quotedCost = ''
+  row.priceSource = row.minPrice = ''
+  row.manual = row.savePrice = false
+  row.stockAvailable = null
+}
+async function changeSku(row: Row) {
+  resetQuote(row)
+  normalizeRowQty(row)
+  await quoteRows([row])
+}
 function applyQuote(row: Row, quote: PriceQuoteItem) {
   row.quotedPrice = quote.unit_price; row.minPrice = quote.min_price || '0'; row.priceSource = quote.price_source || ''
-  row.quotedCost = formatQty(quote.cost_price ?? '0'); row.costPrice = row.quotedCost
+  row.quotedCost = String(Number(quote.cost_price ?? 0))
+  if (row.editing !== 'cost') row.costPrice = row.quotedCost
   row.stockAvailable = quote.stock_available
-  if (!row.manual) row.unitPrice = quote.unit_price
+  if (!row.manual && row.editing !== 'price') row.unitPrice = quote.unit_price
 }
-// 不传 targetRows 为整表报价（按 token 丢弃过期结果）；传入则只报这些行并只更新它们，
-// 单行报价不使用全局 token，避免快速点两个常购商品时互相丢弃结果
-async function quoteRows(targetRows?: Row[]) {
+// 同一行的整表报价、单行报价共用版本号，其他行的请求互不影响。
+async function quoteRows(targetRows = activeRows.value) {
   const cid = customerId.value
   if (!cid) return
-  const targets = (targetRows ? targetRows.filter(r => r.skuId) : activeRows.value)
-  if (!targets.length) return
-  const items = targets.map(r => ({ row: r, skuId: r.skuId!, quantity: r.quantity || '1' }))
-  if (targetRows) {
-    try {
-      const result = await priceApi.quote({ customer_id: cid, items: items.map(i => ({ sku_id: i.skuId, quantity: i.quantity })) })
-      if (customerId.value !== cid) return
-      const bySku = new Map<number, PriceQuoteItem>(result.items.map(item => [item.sku_id, item]))
-      for (const { row, skuId } of items) {
-        if (row.skuId !== skuId) continue
-        const quote = bySku.get(skuId)
-        if (quote) applyQuote(row, quote)
-      }
-    } catch { /* 请求层提示 */ }
-    return
-  }
-  const token = ++quoteToken
+  const items = targetRows.filter(r => r.skuId).map(row => ({
+    row, version: ++row.quoteVersion, sku_id: row.skuId!, quantity: row.quantity || '1',
+  }))
+  if (!items.length) return
+  pending.value++
   try {
-    const result = await priceApi.quote({ customer_id: cid, items: items.map(i => ({ sku_id: i.skuId, quantity: i.quantity })) })
-    if (token !== quoteToken || customerId.value !== cid) return
-    const bySku = new Map<number, PriceQuoteItem>(result.items.map(item => [item.sku_id, item]))
-    for (const { row, skuId } of items) {
-      if (row.skuId !== skuId) continue
-      const quote = bySku.get(skuId)
-      if (quote) applyQuote(row, quote)
+    const result = await priceApi.quote({ customer_id: cid, items: items.map(({ sku_id, quantity }) => ({ sku_id, quantity })) })
+    const bySku = new Map(result.items.map(item => [item.sku_id, item]))
+    for (const { row, version, sku_id } of items) {
+      if (row.quoteVersion !== version) continue
+      const quote = bySku.get(sku_id)
+      if (quote?.is_enabled === false) {
+        resetQuote(row)
+        message.warning(`${quote.spu_name}：商品已删除或规格已停用，请移除或重新选择`)
+      } else if (quote) applyQuote(row, quote)
+      else row.quotedPrice = ''
     }
-  } catch { /* 请求层提示 */ }
+  } catch {
+    for (const { row, version } of items) if (row.quoteVersion === version) row.quotedPrice = ''
+  } finally { pending.value-- }
+}
+function onQuantityBlur(event: FocusEvent, row: Row) {
+  // 点击保存时由下单接口按实际数量校验，避免失焦重报价先禁用按钮，吞掉本次点击。
+  if (event.relatedTarget instanceof Element && event.relatedTarget.closest('.footer button')) return
+  void quoteRows([row])
 }
 function confirmPrice(row: Row) {
-  if (!row.skuId || row.unitPrice === row.quotedPrice) { row.manual = false; row.savePrice = false; return }
-  if (decimal(row.unitPrice) < decimal(row.minPrice)) { message.error(`售价不能低于最低售价 ¥${row.minPrice}`); row.unitPrice = row.quotedPrice; return }
+  row.editing = undefined
+  if (!row.skuId || decimal(row.unitPrice) <= 0 || decimal(row.unitPrice) === decimal(row.quotedPrice)) {
+    row.unitPrice = row.quotedPrice
+    row.manual = row.savePrice = false
+    return
+  }
+  if (decimal(row.unitPrice) < decimal(row.minPrice)) message.warning(`低于最低售价 ¥${row.minPrice}，仅可用于本单`)
   row.manual = true
 }
 async function confirmCost(row: Row) {
-  if (!row.skuId || row.costPrice === row.quotedCost) return
-  if (decimal(row.costPrice) < 0) { row.costPrice = row.quotedCost; return }
-  try { await productApi.updateSku(row.skuId, { cost_price: decimal(row.costPrice) }); message.success('全局成本已更新'); await quoteRows([row]) }
-  catch { row.costPrice = row.quotedCost }
+  row.editing = undefined
+  const id = row.skuId
+  if (!id || row.costPrice === row.quotedCost) return
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(row.costPrice)) { row.costPrice = row.quotedCost; return }
+  savingCost.value = true
+  try {
+    await productApi.updateSku(id, { cost_price: Number(row.costPrice) })
+    message.success('全局成本已更新')
+    await quoteRows(activeRows.value.filter(r => r.skuId === id))
+  } catch {
+    if (row.skuId === id) row.costPrice = row.quotedCost
+  } finally { savingCost.value = false }
 }
 function removeRow(index: number) { rows.value.splice(index, 1); if (!rows.value.length || rows.value.at(-1)?.skuId) rows.value.push(blank()) }
 function applySupplierToAll(supplierId: number | null) {
@@ -680,12 +768,66 @@ function focusNextField(current: HTMLElement | null) {
   next?.focus()
 }
 
+async function nextOrder() {
+  savedOrder.value = ''
+  rows.value = [blank()]
+  remark.value = ''
+  deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm')
+  await changeCustomer(customerId.value)
+}
+
+async function chooseMerge(payload: RecordOrderPayload) {
+  if (payload.mark_delivered || payload.delivery_mode === 'local') return
+  const options = await deliveryApi.upcomingTrips(payload.customer_id)
+  const trip = payload.route_trip_id ?? options.trips.find(t => t.is_default)?.trip_id
+  const line = options.freight_lines.find(f => f.line_id === payload.freight_line_id)
+  const date = payload.ship_date || line?.ship_date
+  const departure = date === line?.ship_date ? line?.depart_time : line?.schedules?.[0]?.depart_time
+  for (const candidate of options.existing_orders) {
+    if (payload.delivery_mode === 'route') {
+      if (!trip || candidate.trip_id !== trip) continue
+    } else {
+      if (!line || !departure || candidate.freight_line_id !== line.line_id || candidate.ship_date !== date) continue
+      const order = await orderApi.get(candidate.order_id)
+      if (order.status !== 'pending' || order.freight_mode !== payload.freight_mode ||
+          order.freight_depart_time !== departure || order.freight_shipment_id !== candidate.freight_shipment_id) continue
+    }
+    const coupon = payload.customer_coupon_id ? `合并不使用优惠券，本次新增应收预计 ¥${money(beforeCoupon.value)}；新建保留优惠券。` : ''
+    const freight = payload.delivery_mode === 'freight' ? '合并时预计运费会累加。' : ''
+    if (window.confirm(`已有同趟次或同批次订单 ${candidate.order_no}。${freight}${coupon}确定合并？取消则新建订单。`)) {
+      payload.merge_into_order_id = candidate.order_id
+      delete payload.customer_coupon_id
+    }
+    break
+  }
+}
+
 async function save(mode: 'stay' | 'detail' | 'next') {
+  if (locked.value || busy.value) return
   if (!customerId.value) { message.warning('请先选择客户'); return }
+  if (!upcoming.value) { message.warning('客户信息未加载，请重新选择客户'); return }
   if (!activeRows.value.length) { message.warning('请先录入商品'); return }
   if (activeRows.value.some(r => decimal(r.quantity) <= 0)) { message.warning('商品数量必须大于 0'); return }
   if (activeRows.value.some(r => !rowAllowDecimal(r) && !Number.isInteger(decimal(r.quantity)))) { message.warning('该商品数量必须为整数'); return }
   if (!markDelivered.value && deliveryMode.value === 'freight' && !freightLineId.value) { message.warning('该客户送货乡镇没有物流线路覆盖，不能发物流'); return }
+  if (!markDelivered.value && deliveryMode.value === 'freight' && shipDate.value && shipDate.value < businessToday()) {
+    message.warning('发运日期不能早于今天'); return
+  }
+  if (activeRows.value.some(r => !r.quotedPrice)) {
+    message.warning('报价未完成，正在重新报价，请核对后保存')
+    await quoteRows()
+    return
+  }
+  const prices = new Map<number, number>()
+  for (const row of activeRows.value) {
+    if (row.savePrice && decimal(row.unitPrice) < decimal(row.minPrice)) {
+      message.warning('客户专属价不能低于最低售价，请调整售价或取消勾选'); return
+    }
+    if (prices.has(row.skuId!) && prices.get(row.skuId!) !== decimal(row.unitPrice)) {
+      message.warning('同一规格的售价不一致，请统一售价'); return
+    }
+    prices.set(row.skuId!, decimal(row.unitPrice))
+  }
   let deliveredIso: string | undefined
   if (markDelivered.value) {
     if (!deliveredAt.value) { message.warning('请选择送达时间'); return }
@@ -696,11 +838,6 @@ async function save(mode: 'stay' | 'detail' | 'next') {
       message.warning('收款金额不能超过应收合计'); return
     }
   }
-  let mergeInto: number | null = null
-  const existing = !markDelivered.value && upcoming.value?.existing_orders.find(o => deliveryMode.value === 'route'
-    ? !!routeTripId.value && o.trip_id === routeTripId.value
-    : deliveryMode.value === 'freight' && !!shipDate.value && o.ship_date === shipDate.value && o.freight_line_id === freightLineId.value)
-  if (existing && window.confirm(`客户在同一${deliveryMode.value === 'route' ? '趟次' : '物流批次'}已有待配送订单 ${existing.order_no}。确定合并？取消则新建订单。${deliveryMode.value === 'freight' ? '合并时预计运费会累加。' : ''}`)) mergeInto = existing.order_id
   const payload: RecordOrderPayload = {
     customer_id: customerId.value, source: source.value, delivery_mode: deliveryMode.value,
     items: activeRows.value.map(r => ({ sku_id: r.skuId!, quantity: r.quantity, supplier_id: r.supplierId, ...(r.manual ? { unit_price: r.unitPrice } : {}), save_as_customer_price: r.manual && r.savePrice })),
@@ -712,8 +849,7 @@ async function save(mode: 'stay' | 'detail' | 'next') {
     payload.delivered_at = deliveredIso
     if (payAmount.value) payload.payment = { method: payMethod.value, amount: payAmount.value }
   }
-  if (mergeInto) payload.merge_into_order_id = mergeInto
-  else if (selectedCouponId.value) payload.customer_coupon_id = selectedCouponId.value
+  if (selectedCouponId.value) payload.customer_coupon_id = selectedCouponId.value
   if (!markDelivered.value && deliveryMode.value === 'route') payload.route_trip_id = routeTripId.value
   if (deliveryMode.value === 'freight') {
     if (!markDelivered.value) {
@@ -724,7 +860,19 @@ async function save(mode: 'stay' | 'detail' | 'next') {
   }
   saving.value = true
   try {
-    const result = await orderApi.recordCreate(payload)
+    // 重试直接提交原请求，避免上次已成功时把新生成的订单当成合并目标。
+    const draft = JSON.stringify(payload)
+    if (submission?.draft !== draft) {
+      if (activeRows.value.some(r => r.manual && r.savePrice && r.priceSource === 'contract')
+          && !window.confirm('部分勾选「以后也按此价」的规格已有客户专属价。确定用本次售价覆盖原专属价并保存订单？')) return
+      await chooseMerge(payload)
+      const key = crypto.randomUUID?.() ?? `record-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      submission = { draft, key, payload }
+    }
+    const result = await orderApi.recordCreate(submission.payload, submission.key)
+    savedOrder.value = result.order.order_no
+    if (submission.payload.merge_into_order_id) selectedCouponId.value = null
+    submission = null
     message.success(`订单 ${result.order.order_no} 已保存${markDelivered.value ? '并记送达' : ''}${confirmPurchases.value ? '并确认拿货' : ''}`)
     const changed = activeRows.value.some(row => result.order.items.some(item => item.sku_id === row.skuId
       && (Number(item.cost_price) !== Number(row.costPrice) || (!row.manual && Number(item.unit_price) !== Number(row.unitPrice)))))
@@ -733,10 +881,20 @@ async function save(mode: 'stay' | 'detail' | 'next') {
     if (mode === 'detail') {
       await router.push(`/order-center/detail/${result.order.id}`)
     } else if (mode === 'next') {
-      rows.value = [blank()]; remark.value = ''; freightCost.value = ''; payAmount.value = ''; deliveredAt.value = dayjs().format('YYYY-MM-DD HH:mm'); await changeCustomer(customerId.value)
+      await nextOrder()
     }
-  } catch { /* 请求层提示 */ }
-  finally { saving.value = false }
+  } catch (error) {
+    const status = (error as { response?: { status: number } }).response?.status
+    if (status && status >= 400 && status < 500) submission = null
+    const code = (error as { response?: { data?: { data?: { error_code?: string } } } }).response?.data?.data?.error_code
+    if (code && ['coupon_payment_pending', 'coupon_not_available'].includes(code) && customerId.value) {
+      const id = customerId.value
+      selectedCouponId.value = null
+      availableCoupons.value = []
+      const latest = await couponApi.customerAvailable(id, goodsTotal.value)
+      if (customerId.value === id) availableCoupons.value = latest.items
+    }
+  } finally { saving.value = false }
 }
 onMounted(async () => {
   await Promise.all([

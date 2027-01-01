@@ -58,7 +58,7 @@
 
 <script setup lang="ts">
 import { pinyinCascaderFilter } from '@/utils/pinyin'
-import { h, ref, computed, onMounted } from 'vue'
+import { h, ref, computed, onActivated } from 'vue'
 import { useRouter } from 'vue-router'
 import { NDataTable, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import { productApi, categoryApi } from '@/api'
@@ -83,14 +83,8 @@ const skuBySpu = ref<Record<number, ProductSKU[]>>({})
 
 const categoryPathMap = computed<Record<number, string>>(() => buildCatPathMap(categoryTree.value))
 
-function skuDefaultPrice(sku: ProductSKU | undefined): number {
-  if (!sku) return 0
-  // 建议零售价由服务端算好下发，前端不再自己算（products.md）；缺失时才退回按规则预估
-  if (sku.suggested_price != null) return Number(sku.suggested_price)
-  const base = Number(sku.cost_price) || 0
-  const val = Number(sku.price_value) || 0
-  const raw = sku.price_method === 'amount' ? base + val : base * (1 + val / 100)
-  return Math.max(raw, 0)
+function skuDefaultPrice(sku: ProductSKU | undefined): string {
+  return sku?.suggested_price == null ? '—' : `¥${Number(sku.suggested_price).toFixed(2)}`
 }
 
 function openEdit(r: ProductSPU) {
@@ -144,7 +138,7 @@ const columns = computed<DataTableColumns<ProductSPU>>(() => [
   { title: '商品名称', key: 'name', minWidth: 180, ellipsis: { tooltip: true }, render: (r) => linkCell(r.name, r) },
   { title: '分类', key: 'category_id', width: 180, ellipsis: { tooltip: true }, render: (r) => categoryPathMap.value[r.category_id ?? 0] || '—' },
   { title: 'SKU数量', key: 'sku_count', width: 90, render: (r) => r.sku_count ?? (skuBySpu.value[r.id] || []).length },
-  { title: 'SKU默认价格', key: 'sku_price', width: 110, render: (r) => { const s = (skuBySpu.value[r.id] || [])[0]; return s ? `¥${skuDefaultPrice(s).toFixed(2)}` : '—' } },
+  { title: 'SKU默认价格', key: 'sku_price', width: 110, render: (r) => { const s = (skuBySpu.value[r.id] || [])[0]; return skuDefaultPrice(s) } },
   { title: '上架小程序', key: 'is_miniprogram', width: 150, render: (r) => shelfCell(r) },
   { title: '创建时间', key: 'created_at', width: 150, render: (r) => formatDate(r.created_at) },
   { title: '操作', key: 'actions', width: 90, render: (r) => actionBar([
@@ -165,10 +159,10 @@ const skuColumns = computed<DataTableColumns<ProductSKU>>(() => [
   },
   { title: '状态', key: 'is_enabled', width: 80, render: (r) => h(NTag, { size: 'small', type: r.is_enabled !== false ? 'success' : 'default' }, { default: () => (r.is_enabled !== false ? '启用' : '停用') }) },
   { title: '上架小程序', key: 'is_miniprogram', width: 100, render: (r) => h(NTag, { size: 'small', type: r.is_miniprogram ? 'success' : 'default' }, { default: () => (r.is_miniprogram ? '已上架' : '未上架') }) },
-  { title: '成本价 (元)', key: 'cost_price', width: 100, render: (r) => `¥${Number(r.cost_price || 0).toFixed(2)}` },
+  { title: '成本价 (元)', key: 'cost_price', width: 100, render: (r) => `¥${Number(r.cost_price || 0).toFixed(4)}` },
   { title: '计算方式', key: 'price_method', width: 90, render: (r) => (r.price_method === 'amount' ? '固定金额' : '百分比') },
   { title: '数值', key: 'price_value', width: 90, render: (r) => (r.price_method === 'amount' ? `+¥${Number(r.price_value || 0).toFixed(2)}` : `+${Number(r.price_value || 0).toFixed(2)}%`) },
-  { title: '默认售价 (元)', key: 'default_price', width: 110, render: (r) => h('span', { style: 'color:#ea580c;font-weight:600' }, `¥${skuDefaultPrice(r).toFixed(2)}`) },
+  { title: '默认售价 (元)', key: 'default_price', width: 110, render: (r) => h('span', { style: 'color:#ea580c;font-weight:600' }, skuDefaultPrice(r)) },
   { title: '最低售价 (元)', key: 'min_price', width: 110, render: (r) => (r.min_price != null ? `¥${Number(r.min_price).toFixed(2)}` : '—') },
   { title: '换算数量', key: 'base_qty', width: 90, render: (r) => (r.base_qty != null ? String(Number(r.base_qty)) : '—') },
   { title: '允许小数', key: 'allow_decimal', width: 80, render: (r) => (r.allow_decimal ? '是' : '否') },
@@ -289,7 +283,7 @@ async function onDelete(r: ProductSPU) {
   reload()
 }
 
-onMounted(reload)
+onActivated(reload)
 </script>
 
 <style scoped>

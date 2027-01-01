@@ -30,7 +30,7 @@
           <span class="label">专属推广码：</span>
           <code>{{ qrInfo?.invite_code || '—' }}</code>
         </div>
-        <div class="hint">客户微信扫码进小程序并使用手机号一键登录，将自动归属该账号；下载后可直接打印盲贴。</div>
+        <div class="hint">新客户微信扫码进小程序并使用手机号一键登录，将自动归属该账号；下载后可直接打印盲贴。</div>
       </div>
     </div>
 
@@ -78,20 +78,26 @@ const qrInfo = ref<PromotionQrcode | null>(null)
 const displayName = computed(() => qrInfo.value?.account_name || props.accountName || '当前账号')
 const modalTitle = computed(() => `推广小程序码 · ${displayName.value}`)
 
+let requestSeq = 0
+
 async function load(refresh = false) {
+  const seq = ++requestSeq
+  const accountId = props.accountId
   loading.value = true
   try {
     const res = await promotionApi.qrcode({
-      account_id: props.accountId || undefined,
+      account_id: accountId || undefined,
       refresh: refresh || undefined,
     })
+    if (seq !== requestSeq || !props.show || accountId !== props.accountId) return
+    if (accountId && res.account_id !== accountId) return
     qrInfo.value = res
     emit('loaded', res)
     if (refresh && res.qrcode_url) {
       message.success('已重新生成推广码')
     }
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
@@ -132,10 +138,9 @@ async function onDownload() {
 watch(
   () => [props.show, props.accountId] as const,
   ([visible]) => {
-    if (visible) {
-      qrInfo.value = null
-      load(false)
-    }
+    requestSeq++
+    qrInfo.value = null
+    if (visible) load(false)
   },
 )
 </script>

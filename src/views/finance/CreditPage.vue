@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container credit-page">
+  <div ref="pageEl" class="page-container credit-page">
     <div class="card-section page-header">
       <div>
         <h2 class="page-title">客户账期</h2>
@@ -132,8 +132,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, reactive, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, h, onActivated, onMounted, reactive, ref } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { NButton, NTag, type DataTableColumns } from 'naive-ui'
 import { adminCustomerApi, financeApi } from '@/api'
 import { formatDate, formatMoney } from '@/utils/format'
@@ -317,7 +317,7 @@ const columns: DataTableColumns<AccountRow> = [
               openPaymentSlip(r)
             },
           },
-          { default: () => '收款单' },
+          { default: () => Number(r.balance) <= 0 && !settled ? '账单明细' : '收款单' },
         ),
         h(
           NButton,
@@ -399,11 +399,21 @@ async function loadAll() {
   await Promise.all([loadRows(), loadSummary()])
 }
 
-onMounted(async () => {
+onMounted(() => {
   adminCustomerApi.salesOptions().then((items: SalesOption[]) => {
     salesOptions.value = items.map((s) => ({ label: s.name, value: s.id }))
   })
-  await loadAll()
+})
+
+const pageEl = ref<HTMLElement>()
+let scrollTop = 0
+onBeforeRouteLeave(() => {
+  scrollTop = pageEl.value?.closest('.n-scrollbar-container')?.scrollTop ?? 0
+})
+onActivated(() => {
+  const container = pageEl.value?.closest('.n-scrollbar-container')
+  if (container) container.scrollTop = scrollTop
+  void loadAll()
 })
 </script>
 

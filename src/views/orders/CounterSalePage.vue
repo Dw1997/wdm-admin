@@ -301,6 +301,7 @@ interface SaleRow {
   qty: string
   unitPrice: string
   quotedPrice: string
+  unavailable?: boolean
   minPrice: string
   priceSource: string
   stockOnHand: string | null
@@ -801,6 +802,11 @@ async function quoteAll() {
 }
 
 function applyQuote(row: SaleRow, quote: PriceQuoteItem) {
+  row.unavailable = quote.is_enabled === false
+  if (row.unavailable) {
+    message.warning(`「${row.spuName}」商品已删除或规格已停用，请移除或重新选择`)
+    return
+  }
   row.unit = quote.unit || row.unit
   row.allowDecimal = quote.allow_decimal
   row.baseQty = quote.base_qty || row.baseQty
@@ -839,6 +845,10 @@ function validate(): boolean {
     return false
   }
   for (const row of filledRows.value) {
+    if (row.unavailable) {
+      message.warning(`请移除失效商品「${row.spuName}」或重新选择规格`)
+      return false
+    }
     if (!(Number(row.qty) > 0)) {
       message.warning(`「${row.spuName}」的数量必须大于 0`)
       return false

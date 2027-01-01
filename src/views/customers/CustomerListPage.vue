@@ -73,7 +73,7 @@
         <n-grid :cols="2" :x-gap="16">
           <n-gi>
             <n-form-item label="归属销售">
-              <n-select v-model:value="createForm.sales_id" filterable :filter="pinyinSelectFilter" :options="salesOpts" placeholder="默认归自己（自来客）" />
+              <n-select v-model:value="createForm.sales_id" clearable filterable :filter="pinyinSelectFilter" :options="salesOpts" :placeholder="createForm.referrer_customer_id ? '默认跟随介绍人的归属' : '默认归自己（自来客）'" />
             </n-form-item>
           </n-gi>
           <n-gi>
@@ -88,7 +88,7 @@
             clearable
             filterable :filter="pinyinSelectFilter"
             :options="referrerOpts"
-            placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券"
+            placeholder="选填，首单符合活动条件才发券，恢复已发券档案不可改绑"
           />
         </n-form-item>
         <n-form-item label="收货地点">
@@ -146,7 +146,12 @@
         </n-grid>
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="客户标签"><n-select v-model:value="form.tag_id" clearable filterable :filter="pinyinSelectFilter" :options="tagOpts" placeholder="选填，单选" /></n-form-item></n-gi>
-          <n-gi><n-form-item label="状态"><n-select v-model:value="form.status" :options="statusOpts" /></n-form-item></n-gi>
+          <n-gi>
+            <n-form-item label="状态">
+              <span v-if="requiresReview">{{ form.status === 'pending' ? '待审核' : '已驳回' }}，请前往客户审核处理</span>
+              <n-select v-else v-model:value="form.status" :options="statusOpts" />
+            </n-form-item>
+          </n-gi>
         </n-grid>
         <n-grid :cols="2" :x-gap="16">
           <n-gi><n-form-item label="生效额度"><span>¥{{ Number(form.effective_credit_limit || 0).toLocaleString() }}</span><span style="margin-left: 8px; color: #999">在「客户额度」页设置</span></n-form-item></n-gi>
@@ -221,7 +226,6 @@ import { useRoute } from 'vue-router'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, customerTagApi, deliveryApi, levelApi, vendorApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import type { AdminCustomer, CustomerTag, LevelConfig, RecordFreightLine, RegionSelection, SalesOption, Vendor } from '@/types'
-import { useAuthStore } from '@/stores/auth'
 import { useWarningNotifier } from '@/utils/warnings'
 import RegionPicker from '@/components/RegionPicker.vue'
 import { actionBar, actionIcon } from '@/components/tableActions'
@@ -229,7 +233,6 @@ import { actionBar, actionIcon } from '@/components/tableActions'
 const message = useMessage()
 const notifyWarnings = useWarningNotifier()
 const route = useRoute()
-const auth = useAuthStore()
 const list = ref<AdminCustomer[]>([])
 const levels = ref<LevelConfig[]>([])
 const tags = ref<CustomerTag[]>([])
@@ -260,6 +263,7 @@ const createForm = reactive<any>({ name: '', phone: '', contact_name: '', contac
 const form = reactive<any>({ id: 0, name: '', phone: '', wechat_bound: false, wechat_bound_at: null, sales_id: null, sales_name: null, sales_is_admin: false, origin_sales_id: null, origin_sales_name: null, origin_sales_is_admin: false, contact_name: '', contact_phone: '', tag_id: null, vendor_id: null, status: 'active', credit_limit: 0, invite_code: '', region_path: null, province: '', city: '', district: '', town: '', detail_address: '', address: '', default_delivery_mode: 'route', delivery_region_id: null, freight_line_id: null, default_freight_mode: 'deduct' })
 const levelForm = reactive<any>({ level_id: null })
 
+const requiresReview = ref(false)
 const statusOpts = [
   { label: '待审核', value: 'pending' },
   { label: '正常', value: 'active' },
@@ -280,8 +284,9 @@ const originSalesDisplay = computed(() => {
   return form.origin_sales_is_admin ? `管理员·${form.origin_sales_name}` : form.origin_sales_name
 })
 const isSalesChangedFromOrigin = computed(() => form.origin_sales_id != null && form.sales_id != null && form.sales_id !== form.origin_sales_id)
+const referrers = ref<AdminCustomer[]>([])
 const referrerOpts = computed<SelectOption[]>(() =>
-  list.value
+  referrers.value
     .filter((c) => c.status === 'active' && !c.is_system)
     .map((c) => ({ label: `${c.name}${c.phone ? `（${c.phone}）` : ''}`, value: c.id })),
 )
@@ -429,9 +434,9 @@ async function loadSales() {
 
 function openCreate() {
   Object.assign(createForm, { name: '', phone: '', contact_name: '', contact_phone: '', tag_id: null, vendor_id: null, sales_id: null, referrer_customer_id: null, level_id: null, region_path: null, province: '', city: '', district: '', town: '', detail_address: '', address: '', default_delivery_mode: 'route', delivery_region_id: null, freight_line_id: null, default_freight_mode: 'deduct' })
-  // 默认归当前登录账号（自来客）；账号不在可选列表里时留空，由后端按当前账号处理
-  const me = auth.user?.id
-  if (me != null && salesList.value.some((o) => o.id === me)) createForm.sales_id = me
+  referrers.value = []
+  fetchAllPages((page) => adminCustomerApi.list({ status: 'active', page, page_size: PAGE_SIZE }))
+    .then((rows) => { referrers.value = rows })
   createVisible.value = true
 }
 
@@ -471,6 +476,7 @@ async function onCreate() {
 }
 
 function openEdit(r: AdminCustomer) {
+  requiresReview.value = r.status === 'pending' || (r.status === 'login_disabled' && r.reject_reason != null)
   Object.assign(form, JSON.parse(JSON.stringify(r)))
   const line = freightLines.value.find((item) => item.id === form.freight_line_id)
   if (line && !line.stops.some((stop) => stop.town_region_id === form.delivery_region_id)) form.freight_line_id = null
@@ -488,7 +494,7 @@ async function onSave() {
       tag_id: form.tag_id ?? null,
       vendor_id: form.vendor_id ?? null,
       ...(form.sales_id != null ? { sales_id: form.sales_id } : {}),
-      status: form.status,
+      ...(!requiresReview.value ? { status: form.status } : {}),
       invite_code: form.invite_code || null,
       province: form.province || null,
       city: form.city || null,

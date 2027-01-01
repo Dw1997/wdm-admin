@@ -570,6 +570,7 @@ export interface OrderListItem {
   coupon_type?: CouponType | null
   coupon_amount?: number
   returned_amount: number
+  vendor_offset_amount?: string | number
   return_settled_amount?: number
   return_freight_cost?: number
   unpaid_amount: number
@@ -707,6 +708,7 @@ export interface OrderPriceAdjustmentQuery {
 }
 
 export interface OrderPriceAdjustmentResult {
+  warnings: ApiWarning[]
   adjustment: OrderPriceAdjustment
   order: OrderListItem
 }
@@ -791,6 +793,7 @@ export interface SystemSettingItem {
 }
 
 export interface OrderUpdatePayload {
+  removed_pickups?: { order_item_id: number; transfer_to_stock: boolean }[]
   version: number
   items: { sku_id: number; quantity: string; unit_price?: string; supplier_id?: number }[]
   remark: string | null
@@ -1331,6 +1334,15 @@ export interface ProductSPU {
 }
 
 /** 随 SPU 一次性保存的 SKU 载荷：已有 SKU 带 id（更新），不带 id（新增）；不在列表中的旧 SKU 由后端删除 */
+export type PricePreviewLine = Pick<SkuUpsertPayload,
+  'cost_price' | 'price_method' | 'price_value' | 'base_qty' | 'min_price_method' | 'min_price_value'>
+
+export interface PricePreviewResult {
+  suggested_price: string
+  min_price: string
+  cost_per_base_unit: string
+}
+
 export interface SkuUpsertPayload {
   id?: number
   specs: Record<string, string>
@@ -1385,18 +1397,6 @@ export interface SpuSaveResult {
   spu: ProductSPU
   affected_customer_prices: AffectedCustomerPrice[]
   warnings: ApiWarning[]
-}
-
-export interface SpuBatchMiniprogramPayload {
-  spu_ids: number[]
-  is_miniprogram: boolean
-  sync_skus?: boolean
-}
-
-export interface SpuBatchMiniprogramResult {
-  updated_spu_count: number
-  updated_sku_count: number
-  warnings?: { code: string; message: string; data?: Record<string, any> }[]
 }
 
 /** POST /spus/batch-miniprogram：批量勾选上下架小程序 */
@@ -1461,6 +1461,7 @@ export interface PurchaseReceiptItem {
 }
 
 export interface PurchaseReceipt {
+  vendor_offset_amount: string
   id: number
   source_type: 'order' | 'stock' | 'return'
   vendor_id: number
@@ -1550,6 +1551,8 @@ export interface BatchConfirmPickupsResult {
 }
 
 export interface VendorAccount {
+  linked_customers: { id: number; name: string }[]
+  net_offset: string
   vendor_id: number
   vendor_name: string
   payable_balance: string
@@ -1573,9 +1576,54 @@ export interface VendorLedgerEntry {
   remark: string | null
 }
 
+export type SettlementSide = 'purchase' | 'sale'
+export type TransferDirection = 'pay' | 'receive' | 'none'
+export interface SettlementBill {
+  id: number
+  no: string
+  date: string
+  due_date: string | null
+  source_order_id: number | null
+  total: string
+  paid: string
+  offset: string
+  pending: string
+}
+export interface SettlementRequest {
+  vendor_id: number
+  customer_id: number | null
+  purchases: { id: number; amount: string }[]
+  sales: { id: number; amount: string }[]
+  direction: TransferDirection
+  transfer: string
+  method?: 'cash' | 'wechat' | 'alipay' | 'other'
+  paid_at?: string
+  remark?: string
+}
+export interface SettlementLine {
+  side: SettlementSide
+  id: number
+  no: string
+  before: string
+  offset: string
+  transfer: string
+  after: string
+}
+export interface SettlementPreview {
+  snapshot: string
+  amount: string
+  customer_ar_balance: string | null
+  vendor_payable_balance: string
+  lines: SettlementLine[]
+}
 export interface LedgerOffset {
   id: number
-  customer_id: number
+  customer_id: number | null
+  direction: TransferDirection
+  transfer: string
+  payment_id: number | null
+  vendor_payment_id: number | null
+  lines: SettlementLine[]
   customer_name?: string | null
   vendor_id: number
   vendor_name?: string | null
@@ -1661,9 +1709,18 @@ export interface LevelPriceRulePreview {
   price_value: string | null
   suggested_price: string
   level_price: string
+  min_price: string | null
+  clamped: boolean
+}
+
+export interface CustomerSkuPriceListItem extends CustomerSkuPrice {
+  suggested_price: string
+  level_price: string
 }
 
 export interface CustomerSkuPrice {
+  min_price: string | null
+  below_min: boolean
   id: number
   customer_id: number
   customer_name: string
@@ -1752,7 +1809,7 @@ export interface RoleConfig {
   is_system: boolean
   sort_order: number
   is_active: boolean
-  platform: string
+  platforms: ('web' | 'app')[]
   feature_ids: number[]
   permission_codes?: string[]
   created_at?: string
@@ -1784,7 +1841,7 @@ export interface SystemAccount {
   role_id: number
   role_code: string
   role_name: string
-  platform: string
+  platforms: ('web' | 'app')[]
   is_active: boolean
   last_login_at?: string | null
   created_at?: string | null
@@ -2415,6 +2472,8 @@ export interface CustomerAccount {
   overdue_amount: string
   max_overdue_days: number
   effective_credit: string
+  occupied_credit: string
+  available_credit: string
 }
 
 export type ReturnStatus = 'pending' | 'confirmed' | 'rejected'
@@ -2586,12 +2645,15 @@ export interface Bill {
   delivered_amount: string
   paid_amount: string
   discount_amount: string
+  vendor_offset_amount?: string | number
   return_settled_amount: string
   pending_amount: string
   overdue_days: number
 }
 
 export interface BillSummary extends AccountRow {
+  occupied_credit: string
+  available_credit: string
   last_payment_method: string | null
   /** 可用预收：可用来抵扣未结清账单的预收余额（不重复减往来余额） */
   prepay_available: string
@@ -2622,6 +2684,7 @@ export interface CustomerOrderLedgerItem {
   coupon_amount: string
   coupon_name?: string | null
   returned_amount: string
+  vendor_offset_amount?: string | number
   return_settled_amount: string
   return_freight_offset_amount: string
   prepay_offset_amount: string
@@ -2707,7 +2770,7 @@ export interface PrepayRefundResult {
 export type CouponType = 'festival' | 'freight_subsidy' | 'diff_subsidy' | 'referral_reward'
 export type CouponValidityType = 'fixed_days' | 'fixed_range'
 export type CouponTemplateStatus = 'active' | 'disabled'
-export type CustomerCouponStatus = 'unused' | 'used' | 'expired' | 'voided'
+export type CustomerCouponStatus = 'unused' | 'upcoming' | 'paying' | 'used' | 'expired' | 'voided'
 
 export interface CouponTemplate {
   id: number
@@ -2906,6 +2969,8 @@ export interface PurchasePlanItem {
   base_unit: string
   base_qty: string
   required_quantity: string
+  confirmed_quantity: string
+  unconfirmed_quantity: string
   on_hand: string | null
   shortage_quantity: string
   suggested_unit_cost: string
@@ -2951,6 +3016,7 @@ export interface PurchasePlanToReceiptsPayload {
     supplier_id: number
     items: {
       spu_id: number
+      order_item_ids?: number[]
       sku_id?: number | null
       quantity: string
       unit_cost?: string

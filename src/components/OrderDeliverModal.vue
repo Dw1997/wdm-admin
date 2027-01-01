@@ -2,7 +2,7 @@
   <n-modal
     :show="show"
     preset="card"
-    title="确认送达"
+    :title="'确认' + action"
     style="width: 680px; max-width: 95vw"
     @update:show="emit('update:show', $event)"
   >
@@ -10,7 +10,7 @@
       <p class="modal-note">实送数量默认等于下单数量，可以改小，不能超过下单数量。</p>
       <n-data-table :columns="columns" :data="rows" :bordered="false" size="small" />
       <div class="deliver-time">
-        <span>送达时间</span>
+        <span>{{ action }}时间</span>
         <n-date-picker
           v-model:formatted-value="deliveredAt"
           type="datetime"
@@ -25,13 +25,13 @@
     </template>
     <template #footer>
       <n-button @click="emit('update:show', false)">取消</n-button>
-      <n-button type="primary" :loading="saving" @click="save">确认送达</n-button>
+      <n-button type="primary" :loading="saving" @click="save">确认{{ action }}</n-button>
     </template>
   </n-modal>
 </template>
 
 <script setup lang="ts">
-import { h, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { NButton, NInput, useMessage, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { orderApi } from '@/api'
@@ -53,6 +53,7 @@ const emit = defineEmits<{
   (e: 'success', order: OrderListItem): void
 }>()
 
+const action = computed(() => props.order?.delivery_mode === 'pickup' ? '提货' : '送达')
 const message = useMessage()
 const notifyWarnings = useWarningNotifier()
 const saving = ref(false)
@@ -103,7 +104,7 @@ async function save() {
   }
   const at = deliveredAt.value ? dayjs(deliveredAt.value) : null
   if (at && at.isAfter(dayjs())) {
-    message.warning('送达时间不能晚于当前时间')
+    message.warning(action.value + '时间不能晚于当前时间')
     return
   }
   saving.value = true
@@ -117,7 +118,7 @@ async function save() {
       at ? at.toISOString() : undefined,
     )
     notifyWarnings(result.warnings)
-    message.success('已送达')
+    message.success('已' + action.value)
     emit('update:show', false)
     emit('success', result.order as unknown as OrderListItem)
   } catch {

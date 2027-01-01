@@ -111,7 +111,7 @@ const columns: DataTableColumns<OrderListItem> = [
     actionIcon({ icon: 'view', label: '查看详情', onClick: () => openDetail(row) }),
     canEditRow(row) && actionIcon({ icon: 'edit', label: '编辑订单', onClick: () => openEdit(row) }),
     row.status === 'pending_approval' && h(NButton, { text: true, size: 'small', type: 'warning', onClick: () => openApproval(row) }, { default: () => '审批' }),
-    canDeliver(row) && h(NButton, { text: true, size: 'small', type: 'primary', onClick: () => openDeliver(row) }, { default: () => '送达' }),
+    canDeliver(row) && h(NButton, { text: true, size: 'small', type: 'primary', onClick: () => openDeliver(row) }, { default: () => row.delivery_mode === 'pickup' ? '确认提货' : '送达' }),
     canCancel(row) && h(NButton, { text: true, size: 'small', type: 'error', onClick: () => cancelOrder(row) }, { default: () => '取消' }),
   ]) },
 ]

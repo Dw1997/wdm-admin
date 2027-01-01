@@ -31,7 +31,7 @@
           <td><span v-if="row.existing">{{ row.name }}</span><n-select v-else v-model:value="row.spuId" :options="productOptions" filterable remote placeholder="名称 / 拼音 / 条码" @search="searchProducts" @update:value="() => chooseProduct(row)" /></td>
           <td><n-select v-model:value="row.skuId" :options="skuOptions(row)" :disabled="!row.spuId || row.purchaseConfirmed || row.returnedQty > 0" placeholder="选择规格" @update:value="() => { normalizeRowQty(row); quoteNew(row) }" /></td>
           <td>
-            <n-input v-model:value="row.quantity" :disabled="!row.skuId || row.purchaseConfirmed" :allow-input="allowQtyInput(rowAllowDecimal(row))" placeholder="数量" @blur="quoteNew(row)" />
+            <n-input v-model:value="row.quantity" :disabled="!row.skuId || (row.purchaseConfirmed && order.status === 'delivered')" :allow-input="allowQtyInput(rowAllowDecimal(row))" placeholder="数量" @blur="!row.existing && quoteNew(row)" />
             <small v-if="row.returnedQty > 0" class="hint">已退 {{ row.returnedQty }}</small>
           </td>
           <td class="price-cell">
@@ -42,11 +42,11 @@
               <n-button v-if="priceChanged(row)" text size="tiny" @click="resetPrice(row)">恢复原价</n-button>
             </div>
           </td>
-          <td>¥{{ money(row.costPrice) }}</td>
-          <td><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId || row.purchaseConfirmed" filterable :filter="pinyinSelectFilter" /></td>
+          <td>¥{{ formatCostPrice(row.costPrice) }}</td>
+          <td><n-select v-model:value="row.supplierId" :options="supplierOptions" :disabled="!row.skuId || order.status === 'delivered'" filterable :filter="pinyinSelectFilter" /></td>
           <td>¥{{ lineAmount(row) }}</td>
           <td class="profit">¥{{ lineProfit(row) }}</td>
-          <td><n-button text type="error" :disabled="row.purchaseConfirmed || row.returnedQty > 0" @click="rows.splice(index, 1)">删除</n-button></td>
+          <td><n-button text type="error" :disabled="(row.purchaseConfirmed && order.status === 'delivered') || row.returnedQty > 0" @click="removeRow(index)">删除</n-button></td>
         </tr></tbody></table></div>
       <n-button dashed class="add-button" @click="addRow">添加商品</n-button>
     </n-card>
@@ -62,6 +62,17 @@
         <n-button type="primary" :loading="saving" @click="save">保存订单</n-button>
       </div>
     </div>
+    <n-modal v-model:show="removing" preset="card" title="删除已拿货商品" style="width: 460px; max-width: 95vw">
+      <template v-if="removingItem">
+        <p>{{ removingItem.spu_name }} {{ removingItem.sku_spec }} · 已拿货 {{ removingItem.quantity }} {{ removingItem.unit }}</p>
+        <p>保存订单时生效。两种处理都保留供应商应付，实际退货请另行登记。</p>
+        <n-space justify="end">
+          <n-button @click="removing = false">取消删除</n-button>
+          <n-button @click="confirmRemove(false)">不转入库存</n-button>
+          <n-button type="primary" @click="confirmRemove(true)">转入自有库存</n-button>
+        </n-space>
+      </template>
+    </n-modal>
   </div>
 </template>
 
@@ -69,6 +80,7 @@
 import { pinyinSelectFilter } from '@/utils/pinyin'
 import { computed, onMounted, ref } from 'vue'
 import { fetchAllPages, orderApi, priceApi, productApi, vendorApi } from '@/api'
+import { formatCostPrice, salesCents, skuProfit } from '@/utils/orderProfit'
 import { allowQtyInput } from '@/utils/quantity'
 import { useWarningNotifier } from '@/utils/warnings'
 import type { OrderListItem, OrderUpdatePayload, ProductSKU, ProductSPU } from '@/types'
@@ -82,15 +94,33 @@ const auth = useAuthStore()
 const canOverridePrice = computed(() => auth.user?.role === 'admin' || auth.user?.permissions?.includes('order.price_override') || auth.user?.permissions?.includes('*'))
 const sourceLabel = computed(() => ({ route_call: '线路询单', phone_in: '客户来电', miniprogram: '小程序', counter: '门店零售' })[props.order.source])
 const deliveryLabel = computed(() => ({ route: '开车自送', freight: '发物流', local: '城区自送', pickup: '现场提货' })[props.order.delivery_mode])
-type Row = { key: number; existing: boolean; skuId: number | null; spuId: number | null; skus: ProductSKU[]; name: string; spec: string; quantity: string; price: string; originalPrice: string; costPrice: string; manualConfirmed: boolean; supplierId: number; purchaseConfirmed: boolean; returnedQty: number }
+type Row = { key: number; existing: boolean; skuId: number | null; spuId: number | null; skus: ProductSKU[]; name: string; spec: string; quantity: string; price: string; originalPrice: string; costPrice: string; manualConfirmed: boolean; supplierId: number; purchaseConfirmed: boolean; returnedQty: number; restockedQty: number }
 let nextKey = 0
 const rows = ref<Row[]>(props.order.items.map(item => ({
   key: ++nextKey, existing: true, skuId: item.sku_id, spuId: null, skus: [],
   name: item.spu_name, spec: item.sku_spec, quantity: String(item.delivered_quantity ?? item.quantity),
   price: String(item.unit_price), originalPrice: String(item.unit_price), costPrice: String(item.cost_price || 0), manualConfirmed: false,
-  supplierId: item.supplier_id || 0, purchaseConfirmed: item.cost_status === 'actual',
-  returnedQty: Number(item.returned_quantity || 0),
+  supplierId: item.supplier_id || 0, purchaseConfirmed: !!item.purchase_receipt_id,
+  returnedQty: Number(item.returned_quantity || 0), restockedQty: Number(item.restocked_quantity || 0),
 })))
+const removed = new Map<number, boolean>()
+const removing = ref(false)
+const removingIndex = ref(-1)
+const removingItem = computed(() => props.order.items.find(i => i.sku_id === rows.value[removingIndex.value]?.skuId))
+function removeRow(index: number) {
+  if (!rows.value[index].purchaseConfirmed) {
+    rows.value.splice(index, 1)
+    return
+  }
+  removingIndex.value = index
+  removing.value = true
+}
+function confirmRemove(transfer: boolean) {
+  if (!removingItem.value) return
+  removed.set(removingItem.value.id, transfer)
+  rows.value.splice(removingIndex.value, 1)
+  removing.value = false
+}
 const draftTotal = computed(() => rows.value.reduce((sum, r) => sum + (Number(r.quantity) || 0) * (Number(r.price) || 0), 0).toFixed(2))
 const remark = ref(props.order.remark || '')
 const freightMode = ref<'deduct' | 'store_paid' | 'customer_paid'>(
@@ -110,7 +140,7 @@ const supplierOptions = computed(() => [{ label: '自己进货', value: 0 }, ...
 const productOptions = computed(() => products.value.map(p => ({ label: p.name, value: p.id })))
 const saving = ref(false)
 function addRow() {
-  rows.value.push({ key: ++nextKey, existing: false, skuId: null, spuId: null, skus: [], name: '', spec: '', quantity: '1', price: '', originalPrice: '', costPrice: '', manualConfirmed: false, supplierId: 0, purchaseConfirmed: false, returnedQty: 0 })
+  rows.value.push({ key: ++nextKey, existing: false, skuId: null, spuId: null, skus: [], name: '', spec: '', quantity: '1', price: '', originalPrice: '', costPrice: '', manualConfirmed: false, supplierId: 0, purchaseConfirmed: false, returnedQty: 0, restockedQty: 0 })
 }
 let searchToken = 0
 async function searchProducts(keyword: string) {
@@ -163,9 +193,8 @@ async function quoteNew(row: Row) {
   row.costPrice = result.items[0]?.cost_price || ''
   row.manualConfirmed = false
 }
-const money = (value: string) => (Number(value) || 0).toFixed(2)
-const lineAmount = (row: Row) => ((Number(row.quantity) || 0) * (Number(row.price) || 0)).toFixed(2)
-const lineProfit = (row: Row) => ((Number(row.quantity) || 0) * ((Number(row.price) || 0) - (Number(row.costPrice) || 0))).toFixed(2)
+const lineAmount = (row: Row) => (salesCents(row.quantity, row.price) / 100).toFixed(2)
+const lineProfit = (row: Row) => skuProfit(row.quantity, row.price, row.costPrice, row.returnedQty, row.restockedQty)
 async function loadExistingSkus() {
   await Promise.all(rows.value.map(async row => {
     try {
@@ -209,6 +238,9 @@ async function save() {
   }
   const payload: OrderUpdatePayload = {
     version: props.order.version,
+    removed_pickups: props.order.items
+      .filter(i => removed.has(i.id) && !rows.value.some(r => r.skuId === i.sku_id))
+      .map(i => ({ order_item_id: i.id, transfer_to_stock: removed.get(i.id)! })),
     items: rows.value.map(row => ({
       sku_id: row.skuId!, quantity: row.quantity,
       supplier_id: row.supplierId,

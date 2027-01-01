@@ -1,0 +1,29 @@
+import { expect, test } from '@playwright/test'
+
+test('部分退货按实送数量计算 SKU 利润，报损保留成本', async ({ page }) => {
+  const items = [8, 0].map((restocked_quantity, index) => ({
+    id: index + 1, sku_id: index + 1, spu_name: '辣椒粉', sku_spec: '散称', unit: '斤',
+    quantity: 12, delivered_quantity: 10, returned_quantity: 8, restocked_quantity,
+    unit_price: '18', cost_price: '12.0004', amount: '180', supplier_id: 0,
+  }))
+  const order = { id: 5, order_no: 'A1', version: 3, customer_id: 1, customer_name: '测试客户',
+    status: 'delivered', pay_status: 'unpaid', source: 'phone_in', delivery_mode: 'local',
+    total_amount: '432', delivered_amount: '360', return_status: 'partial',
+    returned_amount: '288', goods_cost: '144', profit: '-72', items }
+  await page.addInitScript(() => localStorage.setItem('wdm_admin_access', 'test'))
+  await page.route('**/api/v1/**', async route => {
+    const path = new URL(route.request().url()).pathname.slice('/api/v1'.length)
+    let data: unknown = { items: [], total: 0 }
+    if (path.endsWith('/me')) data = { id: 1, role: 'admin', permissions: ['*'] }
+    if (path === '/orders/5') data = order
+    if (path.includes('approvals')) data = []
+    if (path.startsWith('/skus/')) data = { id: Number(path.split('/')[2]), spu_id: 7, specs: {} }
+    await route.fulfill({ json: { code: 200, data } })
+  })
+  await page.goto('/order-center/detail/5')
+  await expect(page.locator('.profit-txt')).toHaveText(['¥12.00', '¥-84.00'])
+  await expect(page.getByText('¥12.0004（估计）')).toHaveCount(2)
+  await page.getByRole('button', { name: '编辑订单' }).click()
+  await expect(page.locator('.order-edit').getByText('¥12.0004', { exact: true })).toHaveCount(2)
+  await expect(page.locator('.order-edit .profit')).toHaveText(['¥12.00', '¥-84.00'])
+})

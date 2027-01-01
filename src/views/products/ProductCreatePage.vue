@@ -6,12 +6,17 @@
         <span v-if="form.code" class="header-sub">{{ form.code }}</span>
       </div>
       <div class="header-actions">
-        <n-button size="small" @click="router.push('/spus/list')">取消</n-button>
-        <n-button size="small" type="primary" :loading="saving" @click="onSave">保存商品</n-button>
+        <span v-if="pendingUploads">上传中（剩余 {{ pendingUploads }} 张）</span>
+        <n-button size="small" :disabled="saving" @click="cancelForm">取消</n-button>
+        <n-button size="small" type="primary" :loading="saving" :disabled="!ready || !!pendingUploads || !!attrError || confirming" @click="onSave">保存商品</n-button>
       </div>
     </div>
 
-    <div class="create-stack">
+    <n-alert v-if="loadFailed" type="error">
+      商品或规格加载不完整，已暂停保存。<n-button size="small" @click="loadForm">重试</n-button>
+    </n-alert>
+    <div v-else-if="!ready">正在加载商品信息和全部规格…</div>
+    <div v-else class="create-stack" :inert="saving || undefined">
       <!-- 1. 基础信息：12 栏高密度栅格，2 行收口 -->
       <section class="card-section compact-card">
         <div class="section-head">
@@ -96,7 +101,7 @@
           </div>
           <div class="unit-split-field">
             <span class="unit-split-label">开启拆零</span>
-            <n-switch v-model:value="form.enable_split" size="small" />
+            <n-switch :value="form.enable_split" size="small" @update:value="toggleSplit" />
             <span class="unit-split-hint">{{ form.enable_split ? '已开启更小单位' : '仅按主单位售卖' }}</span>
           </div>
           <template v-if="form.enable_split">
@@ -116,7 +121,7 @@
               <n-input-number
                 v-model:value="form.split_ratio"
                 :precision="2"
-                :min="0.01"
+                :min="1.01"
                 :show-button="false"
                 size="small"
                 placeholder="如 40 或 6"
@@ -132,7 +137,7 @@
             <span class="attr-box-title">其他业务属性（可选）</span>
             <span class="section-tip">如 干度：足干 / 九成干，回车继续添加；不同业务属性将独立统计库存</span>
           </div>
-          <div v-for="(attr, i) in form.sku_attributes" :key="i" class="attr-row">
+          <div v-for="(attr, i) in attrs" :key="attr.id" class="attr-row">
             <n-input
               v-model:value="attr.name"
               size="small"
@@ -142,10 +147,10 @@
             />
             <span class="attr-colon">:</span>
             <div class="attr-values">
-              <div v-for="(v, vi) in attr.values" :key="vi" class="attr-value-item">
+              <div v-for="(v, vi) in attr.values" :key="v.id" class="attr-value-item">
                 <n-input
                   :ref="(el: any) => setValueRef(i as number, vi as number, el)"
-                  v-model:value="attr.values[vi]"
+                  v-model:value="v.text"
                   size="small"
                   placeholder="属性值，如 足干"
                   class="attr-val-input"
@@ -153,7 +158,7 @@
                 />
                 <!-- 末尾空白值是待输入框，不显示删除 -->
                 <button
-                  v-if="(v || '').trim()"
+                  v-if="v.text.trim()"
                   type="button"
                   class="attr-val-del"
                   title="删除属性值"
@@ -163,7 +168,7 @@
             </div>
             <!-- 末尾空白属性行是待输入行，不显示移除 -->
             <n-button
-              v-if="attr.name?.trim() || (attr.values || []).some((v: string) => v.trim()) || i !== form.sku_attributes.length - 1"
+              v-if="attr.name?.trim() || attr.values.some(v => v.text.trim()) || i !== attrs.length - 1"
               text
               size="small"
               type="error"
@@ -172,6 +177,8 @@
           </div>
         </div>
 
+        <n-alert v-if="attrError" type="warning">{{ attrError }}</n-alert>
+        <n-alert v-if="previewFailed" type="warning">价格试算失败，请核对输入或重新试算。<n-button text @click="previewRetry++">重试</n-button></n-alert>
         <div v-if="skuList.length" class="sku-table">
           <div class="sku-thead">
             <span>规格</span>
@@ -182,7 +189,7 @@
             <span>条码</span>
             <span>状态</span>
           </div>
-          <div v-for="sku in skuList" :key="JSON.stringify(sku.specs)" class="sku-tr">
+          <div v-for="(sku, index) in visibleSkus" :key="sku.key" class="sku-tr">
             <div class="sku-cell cell-specs">
               <div class="spec-tags">
                 <n-tag
@@ -199,7 +206,7 @@
 
             <div class="sku-cell">
               <div class="unit-input-wrap">
-                <n-input-number v-model:value="sku.base_qty" :precision="2" :min="0.01" :show-button="false" size="small" />
+                <n-input-number v-model:value="sku.base_qty" :disabled="!form.enable_split || sku.specs[UNIT_SPEC_KEY] === effectiveBaseUnit" :precision="2" :min="0.01" :show-button="false" size="small" />
                 <span class="unit-suffix">{{ effectiveBaseUnit }}</span>
               </div>
               <label class="cell-sub-toggle">
@@ -209,31 +216,31 @@
             </div>
 
             <div class="sku-cell">
-              <n-input-number v-model:value="sku.cost_price" :precision="2" :min="0" :show-button="false" size="small" placeholder="成本价">
+              <n-input-number v-model:value="sku.cost_price" :precision="4" :min="0" :show-button="false" size="small" placeholder="成本价">
                 <template #prefix>¥</template>
               </n-input-number>
               <div class="cell-sub-metric" :class="{ 'cost-warning': isRowCostMismatch(sku) }">
-                折合 ¥{{ costPerBase(sku).toFixed(2) }}/{{ effectiveBaseUnit }}
+                折合 ¥{{ previews[skuOffset + index]?.cost_per_base_unit ?? '—' }}/{{ effectiveBaseUnit }}
               </div>
             </div>
 
             <div class="sku-cell">
               <div class="price-combo">
                 <n-select v-model:value="sku.price_method" :options="priceMethodOpts" size="small" class="method-select" />
-                <n-input-number v-model:value="sku.price_value" :precision="2" :show-button="false" size="small" class="val-input" />
+                <n-input-number v-model:value="sku.price_value" :precision="4" :show-button="false" size="small" class="val-input" />
               </div>
               <div class="cell-sub-metric suggested-price">
-                预估 ¥{{ calcDefaultPrice(sku).toFixed(2) }}
+                预估 ¥{{ previews[skuOffset + index]?.suggested_price ?? '—' }}
               </div>
             </div>
 
             <div class="sku-cell">
               <div class="price-combo">
                 <n-select v-model:value="sku.min_price_method" :options="priceMethodOpts" size="small" class="method-select" />
-                <n-input-number v-model:value="sku.min_price_value" :precision="2" :show-button="false" size="small" class="val-input" />
+                <n-input-number v-model:value="sku.min_price_value" :precision="4" :show-button="false" size="small" class="val-input" />
               </div>
               <div class="cell-sub-metric">
-                最低 ¥{{ calcMinPrice(sku).toFixed(2) }}
+                最低 ¥{{ previews[skuOffset + index]?.min_price ?? '—' }}
               </div>
             </div>
 
@@ -260,6 +267,9 @@
           </div>
         </div>
         <div v-else class="sku-empty-bar">在上方输入商品属性名与属性值后，这里将自动生成 SKU 行</div>
+
+        <n-pagination v-if="skuList.length > skuPageSize" v-model:page="skuPage"
+          :page-size="skuPageSize" :item-count="skuList.length" />
 
         <n-alert v-if="costMismatch" type="warning" :bordered="false" class="cost-alert">
           同规格组内各包装单位折合每基础单位的成本相差超过 30%，请确认换算数量没有填错（不阻止保存）。
@@ -354,11 +364,13 @@ import { h, ref, reactive, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useMessage, useDialog, type UploadFileInfo } from 'naive-ui'
 import { productApi, categoryApi, uploadApi, vendorApi, fetchAllPages, PAGE_SIZE } from '@/api'
-import type { Category, PriceImpact, PriceMethod, SkuUpsertPayload, SpuSavePayload } from '@/types'
+import { useTabsStore } from '@/stores/tabs'
+import type { PricePreviewResult, Vendor, Category, PriceImpact, PriceMethod, SkuUpsertPayload, SpuSavePayload } from '@/types'
 import { confirmAction } from '@/utils/confirm'
 import { useWarningNotifier } from '@/utils/warnings'
 
 interface SkuRow {
+  key: string
   id?: number
   specs: Record<string, string>
   cost_price: number
@@ -384,15 +396,39 @@ const saving = ref(false)
 const showDetailPreview = ref(false)
 const categoryTree = ref<Category[]>([])
 const skuList = ref<SkuRow[]>([])
+const skuPageSize = 50
+const skuPage = ref(1)
+const skuOffset = computed(() => (skuPage.value - 1) * skuPageSize)
+const visibleSkus = computed(() => skuList.value.slice(skuOffset.value, skuOffset.value + skuPageSize))
+watch(() => skuList.value.length, () => { skuPage.value = 1 })
 // 供应商下拉选项：GET /vendors（Apifox 505911554）
-const supplierOptions = ref<{ label: string; value: number }[]>([])
+const suppliers = ref<Vendor[]>([])
+const supplierOptions = computed(() => suppliers.value
+  .filter(v => form.supply_mode !== 'temp_pick' || v.type === 'market')
+  .map(v => ({ label: v.name, value: v.id })))
 
 const UNIT_SPEC_KEY = '规格'
 const WEIGHT_UNITS = new Set(['斤', '两', '公斤', '千克', '克', 'kg', 'g'])
 
-const isEdit = computed(() => !!route.params.id)
-const editId = computed(() => Number(route.params.id))
-const isInitializing = ref(false)
+// 缓存标签切换时全局 route 会变化，当前表单始终属于打开它时的商品。
+const tabs = useTabsStore()
+const tabKey = tabs.getTabKey(route)
+const editId = Number(route.params.id)
+const isEdit = !!editId
+const ready = ref(false)
+const loadFailed = ref(false)
+const confirming = ref(false)
+const pendingUploads = ref(0)
+let initialState = ''
+let initialSpecs = ''
+function specSnapshot() {
+  return JSON.stringify([form.main_unit, form.enable_split, form.split_unit, form.split_ratio, attrs.value, skuList.value])
+}
+let localId = 0
+function draftAttr(name = '', values: string[] = []) {
+  return { id: ++localId, name, values: [...values, ''].map(text => ({ id: ++localId, text })) }
+}
+const attrs = ref([draftAttr()])
 const loadedBaseUnit = ref('')
 
 const form = reactive<any>({
@@ -414,7 +450,6 @@ const form = reactive<any>({
   supplier_id: null as number | null,
   main_images: [] as string[],
   detail_images: [] as string[],
-  sku_attributes: [{ name: '', values: [''] }] as { name: string; values: string[] }[],
 })
 
 const priceMethodOpts = [
@@ -462,32 +497,40 @@ function stockGroupKey(specs: Record<string, string>): string {
     .join('/')
 }
 
-// 保存前的实时显示只是预估，以服务端计算为准（保存后列表和报价里的值都来自服务端）
-function calcDefaultPrice(r: SkuRow): number {
-  const base = Number(r.cost_price) || 0
-  const val = Number(r.price_value) || 0
-  const raw = r.price_method === 'amount' ? base + val : base * (1 + val / 100)
-  return Math.max(raw, 0)
-}
+watch(() => form.supply_mode, () => {
+  if (ready.value && !supplierOptions.value.some(v => v.value === form.supplier_id)) form.supplier_id = null
+})
 
-/** 最低售价预估：规则算出来低于成本价时按成本价（05 §2 规则 4） */
-function calcMinPrice(r: SkuRow): number {
-  const base = Number(r.cost_price) || 0
-  const val = Number(r.min_price_value) || 0
-  const raw = r.min_price_method === 'percent' ? base * (1 + val / 100) : base + val
-  return Math.max(raw, base)
-}
-
-/** 折合每基础单位成本 = 成本价 ÷ 换算数量 */
-function costPerBase(r: SkuRow): number {
-  return r.base_qty > 0 ? (Number(r.cost_price) || 0) / r.base_qty : 0
-}
+const previews = ref<PricePreviewResult[]>([])
+const previewFailed = ref(false)
+const previewRetry = ref(0)
+watch(() => [ready.value, previewRetry.value, skuList.value.map(r => [
+  r.cost_price, r.price_method, r.price_value, r.min_price_method, r.min_price_value, r.base_qty,
+])] as const, ([loaded], _, cleanup) => {
+  previews.value = []
+  previewFailed.value = false
+  if (!loaded || !skuList.value.length || skuList.value.some(r =>
+    !(r.base_qty > 0) || r.cost_price == null || r.price_value == null || r.min_price_value == null)) return
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      const result = await productApi.pricePreview(skuList.value.map(r => ({
+        cost_price: r.cost_price, price_method: r.price_method, price_value: r.price_value,
+        min_price_method: r.min_price_method, min_price_value: r.min_price_value, base_qty: r.base_qty,
+      })))
+      if (active) previews.value = result.items
+    } catch {
+      if (active) previewFailed.value = true
+    }
+  }, 300)
+  cleanup(() => { active = false; clearTimeout(timer) })
+})
 
 /** 同一 SPU 下同一规格组内各包装单位折合成本相差超过 30% 时标黄提示，不阻止保存（04 §2.4） */
 const mismatchGroups = computed(() => {
   const byGroup = new Map<string, number[]>()
-  for (const r of skuList.value) {
-    const val = costPerBase(r)
+  for (const [i, r] of skuList.value.entries()) {
+    const val = Number(previews.value[i]?.cost_per_base_unit || 0)
     if (val <= 0) continue
     const gk = stockGroupKey(r.specs)
     const arr = byGroup.get(gk) || []
@@ -510,11 +553,12 @@ function isRowCostMismatch(r: SkuRow): boolean {
 }
 
 function removeAttribute(i: number) {
-  form.sku_attributes.splice(i, 1)
+  attrs.value.splice(i, 1)
 }
 
 function removeValue(i: number, vi: number) {
-  form.sku_attributes[i].values.splice(vi, 1)
+  attrs.value[i].values.splice(vi, 1)
+  if (!attrs.value[i].values.some(v => v.text.trim())) removeAttribute(i)
 }
 
 // 属性值输入框引用：回车后聚焦下一个自动出现的输入框，全程无需点击加号
@@ -528,36 +572,47 @@ function focusValue(i: number, vi: number) {
   nextTick(() => valueInputRefs.get(`${i}:${vi}`)?.focus())
 }
 
-/** 有效业务属性：排除保留键"规格"，名称非空且至少一个非空属性值 */
-function extraValidAttrs(): { name: string; values: string[] }[] {
-  return form.sku_attributes
-    .map((a: any) => ({
-      name: (a.name || '').trim(),
-      values: Array.from(new Set((a.values || []).map((v: string) => (v || '').trim()).filter(Boolean))),
-    }))
-    .filter((a: { name: string; values: string[] }) => a.name && a.name !== UNIT_SPEC_KEY && a.values.length > 0)
+// 标识只用于本地匹配，改名不改变原 SKU 的 ID、条码和定价。
+const dimensions = computed(() => attrs.value.map(a => ({
+  id: a.id, name: a.name.trim(),
+  values: a.values.filter(v => v.text.trim()).map(v => ({ id: v.id, text: v.text.trim() })),
+})).filter(a => a.name || a.values.length))
+
+const attrError = computed(() => {
+  if (form.enable_split && unitValues.value.length < 2) return '主单位和拆零单位不能相同'
+  const names = new Set([UNIT_SPEC_KEY])
+  let count = unitValues.value.length
+  for (const a of dimensions.value) {
+    if (!a.name || !a.values.length) return '请补全属性名和属性值'
+    if (names.has(a.name)) return '属性名重复或使用了保留名称“规格”'
+    names.add(a.name)
+    if ([a.name, ...a.values.map(v => v.text)].some(s => /[:/]/.test(s))) return '属性名和值不能含半角冒号或斜杠'
+    if (a.values.length > 50) return '每种属性最多 50 个值'
+    if (new Set(a.values.map(v => v.text)).size !== a.values.length) return '同一属性的值不能重复'
+    count *= a.values.length
+    if (count > 500) return '规格组合超过 500 个，请减少属性值'
+  }
+  return ''
+})
+
+function validAttrs() {
+  return [{ name: UNIT_SPEC_KEY, values: unitValues.value },
+    ...dimensions.value.map(a => ({ name: a.name, values: a.values.map(v => v.text) }))]
 }
 
-/** 完整属性定义（销售单位维度 + 业务属性维度） */
-function validAttrs(): { name: string; values: string[] }[] {
-  return [{ name: UNIT_SPEC_KEY, values: unitValues.value }, ...extraValidAttrs()]
+function rowKey(specs: Record<string, string>) {
+  const ids = dimensions.value.map(a => a.values.find(v => v.text === specs[a.name])?.id)
+  const unit = specs[UNIT_SPEC_KEY]
+  const role = unit === unitValues.value[0] ? 'main' : unit === unitValues.value[1] ? 'split' : unit
+  return JSON.stringify([role, ...ids.sort((a, b) => Number(a) - Number(b))])
 }
 
-function cartesianSpecs(): Record<string, string>[] {
-  const attrs = validAttrs()
-  if (!attrs.length) return [{}]
-  return attrs.reduce((acc: Record<string, string>[], a: any) => {
-    const next: Record<string, string>[] = []
-    for (const combo of acc) {
-      for (const value of a.values) next.push({ ...combo, [a.name]: value })
-    }
-    return next
-  }, [{}])
-}
-
-/** 以当前属性顺序生成组合键，避免 specs 键序不一致导致匹配失败 */
-function specsKey(specs: Record<string, string>): string {
-  return validAttrs().map((a) => `${a.name}=${specs?.[a.name] ?? ''}`).join('|')
+function cartesianSpecs() {
+  let rows: Record<string, string>[] = [{}]
+  for (const attr of validAttrs()) {
+    rows = rows.flatMap(row => attr.values.map(value => ({ ...row, [attr.name]: value })))
+  }
+  return rows
 }
 
 function defaultBaseQtyForUnit(unit: string): number {
@@ -576,14 +631,16 @@ function defaultAllowDecimalForUnit(unit: string): boolean {
 
 function buildSkuList(): SkuRow[] {
   const next: SkuRow[] = []
+  const byKey = new Map(skuList.value.map(r => [r.key, r]))
   for (const specs of cartesianSpecs()) {
-    const existing = skuList.value.find((s) => specsKey(s.specs || {}) === specsKey(specs))
+    const key = rowKey(specs)
+    const existing = byKey.get(key)
     const unit = specs[UNIT_SPEC_KEY] || ''
     next.push(
       existing
         ? { ...existing, specs }
         : {
-            id: undefined,
+            key,
             specs,
             cost_price: 0,
             price_method: 'percent',
@@ -602,29 +659,51 @@ function buildSkuList(): SkuRow[] {
   return next
 }
 
-// 业务属性变化时：① 自动重算 SKU 行；② 保持末尾空白值与空白属性行
-watch(
-  () => form.sku_attributes,
-  () => {
-    if (isInitializing.value) return
-    skuList.value = buildSkuList()
-    const attrs = form.sku_attributes
-    for (const a of attrs) {
-      const vals = a.values as string[]
-      const lastVal = vals[vals.length - 1]
-      if (lastVal === undefined || (lastVal && lastVal.trim())) vals.push('')
+let acceptedAttrs = ''
+function confirmChange(title: string, content: string) {
+  return new Promise<boolean>(resolve => confirmAction(dialog, {
+    title, content, confirmText: '继续', onConfirm: () => resolve(true), onCancel: () => resolve(false),
+  }))
+}
+
+watch(attrs, async list => {
+  if (!ready.value || confirming.value) return
+  for (const a of list) {
+    if (!a.values.length || a.values[a.values.length - 1]?.text.trim()) a.values.push({ id: ++localId, text: '' })
+  }
+  if (!list.length || list[list.length - 1]?.name.trim()) list.push(draftAttr())
+  if (attrError.value) return
+  const rebuilt = buildSkuList()
+  const keys = new Set(rebuilt.map(r => r.key))
+  const removed = skuList.value.some(r => !keys.has(r.key) &&
+    (r.id || r.barcode || r.cost_price || r.price_value || r.min_price_value || r.is_miniprogram || !r.is_enabled ||
+      r.base_qty !== defaultBaseQtyForUnit(r.specs[UNIT_SPEC_KEY]) || r.allow_decimal !== defaultAllowDecimalForUnit(r.specs[UNIT_SPEC_KEY])))
+  if (removed) {
+    confirming.value = true
+    const ok = await confirmChange('确认重新生成规格', '此操作会移除已录入的规格数据，是否继续？')
+    confirming.value = false
+    if (!ok) {
+      attrs.value = JSON.parse(acceptedAttrs)
+      return
     }
-    const last = attrs[attrs.length - 1]
-    if (!last || (last.name && last.name.trim())) attrs.push({ name: '', values: [''] })
-  },
-  { deep: true },
-)
+  }
+  acceptedAttrs = JSON.stringify(list)
+  skuList.value = rebuilt
+}, { deep: true })
+
+async function toggleSplit(enable: boolean) {
+  if (!enable && skuList.value.some(r => r.specs[UNIT_SPEC_KEY] === effectiveBaseUnit.value &&
+    (r.id || r.cost_price || r.price_value || r.min_price_value || r.barcode || r.is_miniprogram))) {
+    if (!(await confirmChange('关闭拆零', '已录入的拆零规格会被移除，是否继续？'))) return
+  }
+  form.enable_split = enable
+}
 
 // 销售单位 / 拆零开关 / 换算比例变化时联动 SKU 列表与默认换算/小数设置
 watch(
   () => [form.main_unit, form.enable_split, form.split_unit, form.split_ratio] as const,
   ([newMain, newEnable, newSplit, newRatio], [oldMain, oldEnable, oldSplit, oldRatio]) => {
-    if (isInitializing.value) return
+    if (!ready.value || attrError.value || confirming.value) return
     form.base_unit = effectiveBaseUnit.value
     const main = (newMain || '件').trim() || '件'
     const sub = (newSplit || '斤').trim() || '斤'
@@ -633,10 +712,10 @@ watch(
     for (const row of rebuilt) {
       const unit = row.specs[UNIT_SPEC_KEY] || ''
       if (newEnable !== oldEnable || newMain !== oldMain || newSplit !== oldSplit) {
-        row.base_qty = defaultBaseQtyForUnit(unit)
+        if (newEnable !== oldEnable || unit !== main) row.base_qty = defaultBaseQtyForUnit(unit)
         row.allow_decimal = defaultAllowDecimalForUnit(unit)
       } else if (newRatio !== oldRatio && newEnable && unit === main && Number(newRatio) > 0) {
-        if (!oldRatio || Number(row.base_qty) === Number(oldRatio) || Number(row.base_qty) === 1) {
+        if (Number(row.base_qty) === Number(oldRatio ?? 1)) {
           row.base_qty = Number(newRatio)
         }
       }
@@ -664,6 +743,7 @@ function uploadDetail(options: any) {
 function enqueueUpload(kind: 'main' | 'detail', options: any) {
   const file = (options.file as UploadFileInfo).file as File | null
   if (!file) return
+  pendingUploads.value++
   uploadQueues[kind] = uploadQueues[kind].then(async () => {
     const list = kind === 'main' ? form.main_images : form.detail_images
     if (list.length >= IMAGE_LIMITS[kind]) {
@@ -676,9 +756,10 @@ function enqueueUpload(kind: 'main' | 'detail', options: any) {
       options.onFinish?.()
       if (!list.includes(res.url)) list.push(res.url)
     } catch {
+      message.error(`图片「${file.name}」上传失败，请重新上传`)
       options.onError?.()
     }
-  })
+  }).finally(() => { pendingUploads.value-- })
 }
 
 // 拖动排序：同区域内拖动换位，跨列表拖动忽略
@@ -716,7 +797,7 @@ function skuPayload(r: SkuRow): SkuUpsertPayload {
     price_value: Number(r.price_value) || 0,
     is_enabled: r.is_enabled ?? true,
     is_miniprogram: !!r.is_miniprogram,
-    base_qty: Number(r.base_qty) || 1,
+    base_qty: r.base_qty,
     allow_decimal: !!r.allow_decimal,
     min_price_method: r.min_price_method,
     min_price_value: Number(r.min_price_value) || 0,
@@ -778,8 +859,24 @@ function confirmImpacts(items: { row: SkuRow; impact: PriceImpact }[]): Promise<
   })
 }
 
+function snapshot() {
+  return JSON.stringify([form, attrs.value, skuList.value])
+}
+
+async function closeForm() {
+  if (tabs.activeKey === tabKey) await router.push('/spus/list')
+  tabs.close(tabKey)
+}
+
+async function cancelForm() {
+  if (ready.value && (pendingUploads.value || snapshot() !== initialState) &&
+    !(await confirmChange('放弃修改', '未保存的内容会丢失，是否继续？'))) return
+  await closeForm()
+}
+
 async function onSave() {
-  if (!form.name) {
+  if (!ready.value || saving.value || pendingUploads.value || attrError.value || confirming.value) return
+  if (!form.name.trim()) {
     message.warning('请填写商品名称')
     return
   }
@@ -794,25 +891,40 @@ async function onSave() {
       message.warning('开启拆零时请填写拆零单位')
       return
     }
-    if (!form.split_ratio || Number(form.split_ratio) <= 0) {
-      message.warning('开启拆零时请填写有效的换算比例（> 0）')
+    if (!form.split_ratio || Number(form.split_ratio) <= 1) {
+      message.warning('开启拆零时请填写有效的换算比例（> 1）')
       return
     }
   }
-  if (!skuList.value.length) {
+  const saveSpecs = !isEdit || specSnapshot() !== initialSpecs
+  if (saveSpecs && !skuList.value.length) {
     message.warning('请先配置至少一个规格')
     return
+  }
+  for (const [i, row] of (saveSpecs ? skuList.value : []).entries()) {
+    const unit = row.specs[UNIT_SPEC_KEY]
+    if (unit === effectiveBaseUnit.value ? row.base_qty !== 1 :
+      !form.enable_split || unit !== mainUnit || !(row.base_qty > 1)) {
+      skuPage.value = Math.floor(i / skuPageSize) + 1
+      message.warning(`第 ${i + 1} 行单位或换算量无效，基础单位须为 1，主包装须大于 1`)
+      return
+    }
+    if (row.cost_price == null || row.price_value == null || row.min_price_value == null) {
+      skuPage.value = Math.floor(i / skuPageSize) + 1
+      message.warning(`请填写第 ${i + 1} 行成本和价格规则`)
+      return
+    }
   }
   // 只提示不阻止：商品已上架但没有可展示的规格
   if (form.is_miniprogram && !skuList.value.some((s) => s.is_enabled && s.is_miniprogram)) {
     message.warning('商品已上架，但没有上架的规格，小程序不会展示')
   }
-  if (form.supply_mode === 'temp_pick' && !form.supplier_id) {
+  if (form.supply_mode === 'temp_pick' && !supplierOptions.value.some(v => v.value === form.supplier_id)) {
     message.warning('默认货源为「临时拿货」时，必须设置默认供应商')
     return
   }
   // 编辑已有商品时若修改了基础单位，强提示管理员保存后去库存查询手动调整余额
-  if (isEdit.value && loadedBaseUnit.value && loadedBaseUnit.value !== effectiveBaseUnit.value) {
+  if (isEdit && loadedBaseUnit.value && loadedBaseUnit.value !== effectiveBaseUnit.value) {
     const confirmed = await new Promise<boolean>((resolve) => {
       confirmAction(dialog, {
         title: '基础单位变更提醒',
@@ -826,35 +938,36 @@ async function onSave() {
     if (!confirmed) return
   }
   const basicPayload = {
-    name: form.name,
+    code: form.code.trim() || `SPU-${Date.now()}`,
+    name: form.name.trim(),
     category_id: form.category_id || null,
     brand: form.brand || null,
     shelf_life_days: form.shelf_life_days || null,
     description: form.description || null,
     main_images: form.main_images,
     detail_images: form.detail_images,
-    sku_attributes: validAttrs(),
     status: form.status ?? 1,
     supply_mode: form.supply_mode,
     // 未选供应商时提交 0（后端语义：0=自己/自营）
     supplier_id: form.supplier_id || 0,
     is_miniprogram: !!form.is_miniprogram,
+
+  }
+  const payload: SpuSavePayload = {
+    ...basicPayload,
+    sku_attributes: validAttrs(),
     base_unit: effectiveBaseUnit.value,
     main_unit: mainUnit,
     enable_split: !!form.enable_split,
     split_ratio: form.enable_split ? Number(form.split_ratio) : null,
-  }
-  const payload: SpuSavePayload = {
-    ...basicPayload,
-    code: form.code || `SPU-${Date.now()}`,
     skus: skuList.value.map(skuPayload),
   }
   saving.value = true
   try {
-    if (isEdit.value && !(await confirmImpacts(await previewImpacts()))) return
+    if (isEdit && !(await confirmImpacts(await previewImpacts()))) return
     // 单请求保存：SPU 与其 SKU 一起提交，后端在单事务内同步；被引用的规格只停用不删除
-    const result = isEdit.value
-      ? await productApi.updateSpu(editId.value, payload)
+    const result = isEdit
+      ? await productApi.updateSpu(editId, saveSpecs ? payload : basicPayload)
       : await productApi.createSpu(payload)
     message.success('已保存')
     notifyWarnings(result.warnings)
@@ -873,23 +986,24 @@ async function onSave() {
         })
       })
     }
-    router.push('/spus/list')
+    await closeForm()
   } finally {
     saving.value = false
   }
 }
 
-onMounted(async () => {
-  categoryTree.value = await categoryApi.tree()
-  // 供应商选项（GET /vendors）：加载失败不阻塞商品编辑，拦截器会提示错误
-  // 供应商下拉需全量选项：统一 page_size=20 逐页拉取
-  fetchAllPages((p) => vendorApi.list({ page: p, page_size: PAGE_SIZE })).then((list) => {
-    supplierOptions.value = list.map((v) => ({ label: v.name, value: v.id }))
-  }).catch(() => {})
-  if (isEdit.value) {
-    isInitializing.value = true
-    try {
-      const spu = await productApi.spu(editId.value)
+async function loadForm() {
+  ready.value = false
+  loadFailed.value = false
+  try {
+    categoryTree.value = await categoryApi.tree()
+    suppliers.value = await fetchAllPages(p => vendorApi.list({ page: p, page_size: PAGE_SIZE }))
+    if (isEdit) {
+      const [spu, skusList] = await Promise.all([productApi.spu(editId), productApi.skus(editId)])
+      if (skusList.some(s => s.cost_price == null || !s.price_method || s.price_value == null ||
+        !s.min_price_method || s.min_price_value == null || s.base_qty == null)) {
+        throw new Error('规格定价或换算字段缺失')
+      }
       Object.assign(form, JSON.parse(JSON.stringify(spu)))
       form.is_miniprogram = !!spu.is_miniprogram
       form.status = spu.status ?? 1
@@ -902,40 +1016,49 @@ onMounted(async () => {
       form.split_unit = form.enable_split ? (spu.base_unit || '斤') : '斤'
       form.split_ratio = spu.split_ratio != null ? Number(spu.split_ratio) : null
       // 过滤掉由顶部"销售单位与拆零"托管的"规格"维度，仅保留业务属性
-      const extraAttrs = (spu.sku_attributes || [])
-        .filter((a) => a.name !== UNIT_SPEC_KEY)
-        .map((a) => ({ name: a.name, values: [...a.values, ''] }))
-      extraAttrs.push({ name: '', values: [''] })
-      form.sku_attributes = extraAttrs
-
-      const skusList = await productApi.skus(editId.value)
-      skuList.value = skusList.map((s) => ({
+      attrs.value = (spu.sku_attributes || [])
+        .filter(a => a.name !== UNIT_SPEC_KEY)
+        .map(a => draftAttr(a.name, a.values))
+      attrs.value.push(draftAttr())
+      skuList.value = skusList.map(s => ({
         id: s.id,
+        key: rowKey(s.specs || {}),
         specs: s.specs || {},
-        cost_price: Number(s.cost_price) || 0,
-        price_method: s.price_method || 'percent',
-        price_value: Number(s.price_value) || 0,
+        cost_price: Number(s.cost_price),
+        price_method: s.price_method,
+        price_value: Number(s.price_value),
         is_enabled: s.is_enabled !== false,
         is_miniprogram: !!s.is_miniprogram,
-        base_qty: Number(s.base_qty) || 1,
+        base_qty: Number(s.base_qty),
         allow_decimal: !!s.allow_decimal,
-        min_price_method: s.min_price_method || 'amount',
-        min_price_value: Number(s.min_price_value) || 0,
+        min_price_method: s.min_price_method!,
+        min_price_value: Number(s.min_price_value),
         barcode: s.barcode || null,
         remark: s.remark || null,
       }))
+      // 存量数据若缺少属性定义，仍须逐行显示，避免同键复用输入控件。
+      const rowKeys = new Set<string>()
+      for (const row of skuList.value) {
+        if (rowKeys.has(row.key)) row.key = `sku-${row.id}`
+        rowKeys.add(row.key)
+      }
       loadedPrices.clear()
       for (const r of skuList.value) if (r.id) loadedPrices.set(r.id, priceKey(r))
-    } finally {
-      await nextTick()
-      isInitializing.value = false
+    } else {
+      form.code = `SPU-${Date.now()}`
+      skuList.value = buildSkuList()
     }
-  } else {
-    form.code = `SPU-${Date.now()}`
-    form.base_unit = effectiveBaseUnit.value
-    skuList.value = buildSkuList()
+    await nextTick()
+    acceptedAttrs = JSON.stringify(attrs.value)
+    initialState = snapshot()
+    initialSpecs = specSnapshot()
+    ready.value = true
+  } catch {
+    loadFailed.value = true
   }
-})
+}
+
+onMounted(loadForm)
 </script>
 
 <style scoped>

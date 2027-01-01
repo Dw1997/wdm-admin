@@ -204,3 +204,5 @@ export function expenseCategoryColor(category: string): string {
   for (const ch of category) hash = (hash * 31 + ch.charCodeAt(0)) % 997
   return EXTRA_CATEGORY_COLORS[hash % EXTRA_CATEGORY_COLORS.length]
 }
+
+export const SETTLEMENT_DIRECTION = { pay: '我转给他', receive: '他转给我', none: '本次不转账' }

@@ -74,7 +74,7 @@
             :loading="creatingReceipts"
             @click="createReceiptsForGroups(creatableGroups)"
           >
-            一键生成草稿入库单（{{ creatableGroups.length }} 组）
+            一键生成采购草稿（{{ creatableGroups.length }} 组）
           </n-button>
         </n-space>
       </n-space>
@@ -177,7 +177,7 @@
                 :loading="creatingReceipts"
                 @click="createReceiptsForGroups([group])"
               >
-                生成草稿入库单
+                生成采购草稿
               </n-button>
             </n-space>
           </template>
@@ -212,13 +212,13 @@
                     <span class="sku-name">{{ item.sku_name }}</span>
                     <n-tag
                       size="tiny"
-                      :type="item.supply_mode === 'temp_pick' ? 'warning' : 'success'"
+                      :type="item.sku_id != null ? 'warning' : 'success'"
                       :bordered="false"
                     >
-                      {{ item.supply_mode === 'temp_pick' ? '临时拿货' : '自营商品' }}
+                      {{ item.sku_id != null ? '临时拿货' : '自营商品' }}
                     </n-tag>
-                    <n-tag v-if="item.has_auto_receipt && !item.can_create_receipt" size="tiny" type="info" :bordered="false">
-                      已自动记应付
+                    <n-tag v-if="Number(item.confirmed_quantity) === Number(item.required_quantity)" size="tiny" type="info" :bordered="false">
+                      已记应付
                     </n-tag>
                   </div>
                   <div v-if="item.on_hand !== null" class="sub-text">
@@ -227,11 +227,15 @@
                 </td>
                 <td>
                   <span class="qty-highlight">{{ item.display }}</span>
+                  <div v-if="item.sku_id != null" class="sub-text">
+                    已确认 {{ item.confirmed_quantity }} · 未确认 {{ item.unconfirmed_quantity }} {{ item.unit }}
+                  </div>
                 </td>
                 <td v-if="group.can_create_receipt">
                   <n-input-number
                     v-if="item.can_create_receipt"
                     :value="getDraftQty(item)"
+                    :disabled="item.sku_id != null"
                     :min="0.01"
                     :step="0.01"
                     :precision="2"
@@ -275,7 +279,7 @@
                 </td>
                 <td v-if="group.can_create_receipt">
                   <n-select
-                    v-if="item.can_create_receipt"
+                    v-if="item.can_create_receipt && item.sku_id == null"
                     :value="getOverrideSupplier(item, group.supplier_id)"
                     :options="vendorOverrideOptions"
                     size="small"
@@ -812,13 +816,14 @@ async function createReceiptsForGroups(groups: PurchasePlanGroup[]) {
           stock_group: it.stock_group || '',
           sku_id: it.sku_id,
           quantity: getDraftQty(it).toFixed(2),
-          unit_cost: it.suggested_unit_cost,
+          order_item_ids: it.sku_id == null ? undefined : it.orders.filter(o => !o.purchase_receipt_id).map(o => o.order_item_id),
+          unit_cost: it.sku_id == null ? it.suggested_unit_cost : undefined,
         })),
     }))
     .filter((g) => g.items.length > 0)
 
   if (!payloadGroups.length) {
-    message.info('没有可生成草稿入库单的商品行')
+    message.info('没有可生成采购草稿的商品行')
     return
   }
 
@@ -832,11 +837,12 @@ async function createReceiptsForGroups(groups: PurchasePlanGroup[]) {
       },
       idemKey,
     )
+    await loadPreview()
     const count = res.receipts?.length || payloadGroups.length
     confirmAction(dialog, {
       type: 'success',
-      title: '草稿入库单已生成',
-      content: `已生成 ${count} 张草稿入库单，请前往「采购入库」核对实际数量和进价后确认入库。`,
+      title: '采购草稿已生成',
+      content: `已生成 ${count} 张采购草稿，请前往「采购入库」核对实际数量和进价后确认。`,
       confirmText: '前往采购入库',
       cancelText: '留在当前页',
       onConfirm: () => {
@@ -844,7 +850,7 @@ async function createReceiptsForGroups(groups: PurchasePlanGroup[]) {
       },
     })
   } catch (e: any) {
-    message.error(e?.message || '生成草稿入库单失败')
+    message.error(e?.message || '生成采购草稿失败')
   } finally {
     creatingReceipts.value = false
   }

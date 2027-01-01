@@ -1,5 +1,5 @@
 <template>
-  <div class="page-container settle-page">
+  <div class="page-container settle-page" :inert="submitting || offsetSubmitting || refundSubmitting">
     <div class="sticky-top">
       <div class="card-section page-header">
         <div>
@@ -28,7 +28,7 @@
             :disabled="balance <= 0 && bills.length === 0"
             @click="slipShow = true"
           >
-            生成收款单
+            {{ balance > 0 ? '生成收款单' : '查看账单明细' }}
           </n-button>
           <n-button size="small" :loading="loading" @click="loadBills">刷新</n-button>
         </div>
@@ -50,7 +50,7 @@
         <div v-if="returnCreditAmount > 0" class="kpi">
           <div class="k">退货挂账（可抵/可退）</div>
           <div class="v num warn-amt">{{ formatMoney(returnCreditAmount) }}</div>
-          <div class="d">未结清 − 退货挂账 = 欠款</div>
+          <div class="d">已减应收，待平入账单</div>
         </div>
         <div class="kpi">
           <div class="k">逾期金额</div>
@@ -59,8 +59,8 @@
         </div>
         <div class="kpi">
           <div class="k">已用额度</div>
-          <div class="v num" :class="{ red: creditUsed > 100 }">{{ creditUsed }}%</div>
-          <div class="d">额度 {{ formatMoney(summary?.effective_credit) }}</div>
+          <div class="v num" :class="{ red: overCredit }">{{ creditUsed }}</div>
+          <div class="d">占用 {{ formatMoney(summary?.occupied_credit) }} · 可用 {{ formatMoney(summary?.available_credit) }}</div>
         </div>
       </div>
     </div>
@@ -72,7 +72,7 @@
     <n-alert v-if="returnCreditAmount > 0" type="warning" :bordered="false" class="block prepay-bar">
       <div class="prepay-bar-inner">
         <div class="prepay-text">
-          该客户有退货挂账待抵 <b class="num">{{ formatMoney(returnCreditAmount) }}</b>（已从「当前欠款」扣减，但未平入具体账单，因此「当前欠款」小于「未结清合计」）。可在此直接抵扣未结清账单，或转为线下退款。
+          该客户有退货挂账待抵 <b class="num">{{ formatMoney(returnCreditAmount) }}</b>（已从「当前欠款」扣减，但未平入具体账单，预收款也会影响余额）。可在此直接抵扣未结清账单，或转为线下退款。
         </div>
         <div v-if="canSettleReturn" class="prepay-actions">
           <n-button
@@ -326,8 +326,10 @@
       title="预收抵扣账单"
       style="width: 520px; max-width: 92vw"
       :mask-closable="!offsetSubmitting"
+      :closable="!offsetSubmitting"
+      :close-on-esc="!offsetSubmitting"
     >
-      <div class="prepay-modal">
+      <div class="prepay-modal" :inert="offsetSubmitting">
         <div class="pm-row">
           <span>可用预收余额</span>
           <b class="num">{{ formatMoney(prepayAvailable) }}</b>
@@ -398,8 +400,10 @@
       title="退还预收（线下登记）"
       style="width: 520px; max-width: 92vw"
       :mask-closable="!refundSubmitting"
+      :closable="!refundSubmitting"
+      :close-on-esc="!refundSubmitting"
     >
-      <div class="prepay-modal">
+      <div class="prepay-modal" :inert="refundSubmitting">
         <n-alert type="warning" :bordered="false" class="pm-tip">
           请先通过微信 / 支付宝 / 现金实际打款退回买家，再在此登记平账。登记后将相应调增客户往来余额（无未结清账单时归零，有未结清账单时与账单持平）。
         </n-alert>
@@ -487,7 +491,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { useFinanceSubmit } from '@/utils/financeSubmit'
+import { computed, h, onActivated, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NCheckbox, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import { financeApi } from '@/api'
@@ -502,6 +507,15 @@ const props = defineProps<{ customerId: number }>()
 const router = useRouter()
 const auth = useAuthStore()
 const message = useMessage()
+const sendPayment = useFinanceSubmit(refreshAfterConflict)
+const sendOffset = useFinanceSubmit(refreshAfterConflict)
+const sendRefund = useFinanceSubmit(refreshAfterConflict)
+
+async function refreshAfterConflict() {
+  offsetShow.value = refundShow.value = false
+  resetForm()
+  await loadBills()
+}
 
 const canSettleReturn = computed(
   () => auth.user?.role === 'admin' || Boolean(auth.user?.permissions?.some((p) => p === '*' || p === 'return.settle')),
@@ -567,11 +581,11 @@ const balance = computed(() => Number(summary.value?.balance ?? 0))
 const overdueTotal = computed(() => Number(summary.value?.overdue_amount ?? 0))
 const maxOverdue = computed(() => summary.value?.max_overdue_days ?? 0)
 const overCredit = computed(
-  () => balance.value > Number(summary.value?.effective_credit ?? 0),
+  () => Number(summary.value?.occupied_credit ?? 0) > Number(summary.value?.effective_credit ?? 0),
 )
 const creditUsed = computed(() => {
   const limit = Number(summary.value?.effective_credit ?? 0)
-  return limit ? Math.round((balance.value / limit) * 100) : 0
+  return limit ? Math.round(Number(summary.value?.occupied_credit ?? 0) / limit * 100) + '%' : '—'
 })
 const selectedBills = computed(() =>
   bills.value.filter((b) => selected.value.includes(b.order_id)),
@@ -704,7 +718,7 @@ const errorText = computed(() => {
 })
 
 const canSubmit = computed(
-  () => !errorText.value && allocatedTotal.value > 0 && (received.value || 0) > 0,
+  () => !loading.value && !submitting.value && !errorText.value && allocatedTotal.value > 0 && (received.value || 0) > 0,
 )
 const submitHint = computed(() => {
   const n = allocation.value.lines.length
@@ -757,6 +771,11 @@ function buildOffsetAllocations(amount: number) {
 }
 
 async function submitOffset() {
+  if (offsetSubmitting.value || loading.value) return
+  if (offsetMode.value === 'selected' && !selectedBills.value.length) {
+    message.warning('请重新勾选要抵扣的账单')
+    return
+  }
   const amount = round2(Number(offsetAmount.value || 0))
   if (amount <= 0) {
     message.warning('请输入抵扣金额')
@@ -771,17 +790,16 @@ async function submitOffset() {
   }
   offsetSubmitting.value = true
   try {
-    const res = await financeApi.prepayOffset(props.customerId, payload)
+    const res = await sendOffset(payload, key => financeApi.prepayOffset(props.customerId, payload, key))
+    if (!res) return
     const closed = res.allocations.filter((a) => a.closed).length
     resultBar.value =
       `已用预收抵扣 ${res.allocations.length} 张账单（结清 ${closed} 张），` +
       `核销合计 ${formatMoney(res.allocated_total)}，往来余额不变。`
     message.success('预收抵扣已提交')
     offsetShow.value = false
-    selected.value = []
+    resetForm()
     await loadBills()
-  } catch (e: any) {
-    message.error(e?.response?.data?.message || '提交失败')
   } finally {
     offsetSubmitting.value = false
   }
@@ -809,6 +827,11 @@ function openRefund() {
 }
 
 async function submitRefund() {
+  if (refundSubmitting.value || loading.value) return
+  if (refundPaidAt.value > Date.now()) {
+    message.warning('退款时间不能晚于当前时间')
+    return
+  }
   const amount = round2(Number(refundAmount.value || 0))
   if (amount <= 0) {
     message.warning('请输入退还金额')
@@ -820,20 +843,20 @@ async function submitRefund() {
   }
   refundSubmitting.value = true
   try {
-    const res = await financeApi.prepayRefund(props.customerId, {
+    const payload: PrepayRefundPayload = {
       amount,
       method: refundMethod.value,
       paid_at: new Date(refundPaidAt.value).toISOString(),
       remark: refundRemark.value.trim() || undefined,
-    })
+    }
+    const res = await sendRefund(payload, key => financeApi.prepayRefund(props.customerId, payload, key))
+    if (!res) return
     resultBar.value =
       `已登记预收退还 ${formatMoney(res.amount)}（${methodLabel(res.method)}），` +
       `客户往来余额 ${formatMoney(res.balance_before)} → ${formatMoney(res.balance_after)}`
     message.success('预收退还已登记')
     refundShow.value = false
     await loadBills()
-  } catch (e: any) {
-    message.error(e?.response?.data?.message || '提交失败')
   } finally {
     refundSubmitting.value = false
   }
@@ -879,11 +902,13 @@ function switchMode(next: 'order' | 'amount') {
   autoReceived = next === 'order'
 }
 function resetForm() {
+  paidAt.value = Date.now()
+  mode.value = 'order'
   selected.value = []
   settleWithRounding.value = false
-  received.value = mode.value === 'order' ? 0 : null
+  received.value = 0
   remark.value = ''
-  autoReceived = mode.value === 'order'
+  autoReceived = true
 }
 
 const columns: DataTableColumns<Bill> = [
@@ -951,16 +976,18 @@ const columns: DataTableColumns<Bill> = [
     render: (r) => h('span', { class: 'num' }, formatMoney(r.delivered_amount)),
   },
   {
-    title: '已收 / 抹零',
+    title: '已收 / 抹零 / 互抵',
     key: 'paid_amount',
     align: 'right',
     width: 112,
     render: (r) => {
       const paid = Number(r.paid_amount)
       const disc = Number(r.discount_amount)
-      if (!paid && !disc) return h('span', { class: 'muted' }, '—')
+      const offset = Number(r.vendor_offset_amount || 0)
+      if (!paid && !disc && !offset) return h('span', { class: 'muted' }, '—')
       return h('div', { class: 'paid-cell num' }, [
         h('span', null, paid ? formatMoney(paid) : '¥0.00'),
+        offset ? h('span', null, `抵 ${formatMoney(offset)}`) : null,
         disc ? h('span', { class: 'disc-tag' }, `抹 ${formatMoney(disc)}`) : null,
       ])
     },
@@ -1005,6 +1032,10 @@ function rowProps(row: Bill) {
 /* ---------- 提交 ---------- */
 async function submit() {
   if (!canSubmit.value) return
+  if (paidAt.value > Date.now()) {
+    message.warning('收款时间不能晚于当前时间')
+    return
+  }
   const payload: PaymentPayload = {
     customer_id: props.customerId,
     amount: (received.value || 0).toFixed(2),
@@ -1021,7 +1052,8 @@ async function submit() {
   }
   submitting.value = true
   try {
-    const res = await financeApi.createPayment(payload)
+    const res = await sendPayment(payload, key => financeApi.createPayment(payload, key))
+    if (!res) return
     const closed = res.allocations.filter((a) => a.closed).length
     const roundMsg = Number(res.rounding_amount) > 0 ? `（含抹零 ${formatMoney(res.rounding_amount)}）` : ''
     resultBar.value =
@@ -1029,18 +1061,23 @@ async function submit() {
       `客户欠款 ${formatMoney(res.balance_before)} → ${formatMoney(res.balance_after)}`
     resetForm()
     await loadBills()
-  } catch (e: any) {
-    message.error(e?.response?.data?.message || '提交失败')
   } finally {
     submitting.value = false
   }
 }
 
 /* ---------- 加载 ---------- */
+let loadSeq = 0
 async function loadBills() {
+  const seq = ++loadSeq
   loading.value = true
   try {
     const res = await financeApi.customerBills(props.customerId)
+    if (seq !== loadSeq) return
+    if (summary.value && JSON.stringify(bills.value) !== JSON.stringify(res.bills)) {
+      resetForm()
+      offsetShow.value = false
+    }
     bills.value = res.bills
     summary.value = res.summary
     if (res.settle_min_ratio) {
@@ -1052,9 +1089,13 @@ async function loadBills() {
     const ids = new Set(res.bills.map((b) => b.order_id))
     selected.value = selected.value.filter((id) => ids.has(id))
   } catch (e: any) {
+    if (seq !== loadSeq) return
+    bills.value = []
+    summary.value = null
+    resetForm()
     message.error(e?.response?.data?.message || '账单加载失败')
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -1062,7 +1103,7 @@ function goBack() {
   router.push({ name: 'finance-credit' })
 }
 
-onMounted(loadBills)
+onActivated(loadBills)
 </script>
 
 <style scoped>

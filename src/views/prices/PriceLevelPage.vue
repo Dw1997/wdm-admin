@@ -57,7 +57,8 @@
         <n-alert type="info" :bordered="false" style="margin-bottom: 12px">
           默认规则作用于所有未单独设置价格的 SKU：等级价 = 建议零售价 ± 百分比 / ± 固定金额（负数下调，最终不低于最低售价）。
         </n-alert>
-        <div class="default-rule-bar">
+        <div v-if="readOnlyLevel">内置默认售价按建议零售价执行，低于最低售价时按最低售价成交。</div>
+        <div v-else class="default-rule-bar">
           <n-tag v-if="!defaultRule" size="small" type="warning" :bordered="false">未设置（按建议零售价销售）</n-tag>
           <n-tag v-else size="small" type="primary" :bordered="false">已设置</n-tag>
           <n-select v-model:value="defaultMethod" :options="methodOptions" size="small" style="width: 170px" />
@@ -79,7 +80,7 @@
           :loading="loading"
           size="small"
           :bordered="false"
-          :scroll-x="1120"
+          :scroll-x="1280"
           :row-key="(r: SkuRuleRow) => r.sku.id"
         />
         <div class="pagination-bar">
@@ -159,6 +160,7 @@
         <n-descriptions-item label="建议零售价">¥{{ previewResult.suggested_price }}</n-descriptions-item>
         <n-descriptions-item label="等级价格">
           <span style="color: var(--primary); font-weight: 600">¥{{ previewResult.level_price }}</span>
+          <span v-if="previewResult.clamped">（已按最低售价）</span>
         </n-descriptions-item>
       </n-descriptions>
     </n-modal>
@@ -375,6 +377,7 @@ interface SkuRuleRow {
   rule: LevelPrice | null
   method: PriceMethod
   value: number
+  edited?: boolean
 }
 
 const skuRows = ref<SkuRuleRow[]>([])
@@ -396,24 +399,7 @@ function specsText(sku: ProductSKU): string {
   return sku.remark || '—'
 }
 
-/** SKU 建议零售价（成本价 ± 百分比/固定金额，与建议价格页公式一致） */
-function suggestedBase(sku: ProductSKU): number {
-  const base = Number(sku.cost_price) || 0
-  const value = Number(sku.price_value) || 0
-  const raw = sku.price_method === 'amount' ? base + value : base * (1 + value / 100)
-  return Math.max(raw, 0)
-}
-
-/** 等级价（仅展示用）：建议零售价 ± 规则的百分比/固定金额；无专属规则时按等级默认规则计算，仍无规则则等于建议零售价 */
-function levelPriceOf(row: SkuRuleRow): number {
-  const base = suggestedBase(row.sku)
-  const rule = row.rule || defaultRule.value
-  if (!rule) return base
-  const method = row.rule ? row.method : rule.price_method
-  const value = row.rule ? row.value : Number(rule.price_value) || 0
-  const raw = method === 'amount' ? base + value : base * (1 + value / 100)
-  return Math.max(raw, 0)
-}
+const readOnlyLevel = computed(() => currentLevel.value?.level_id === 'default_retail')
 
 function rebuildRows() {
   skuRows.value = skus.value.map((sku) => {
@@ -429,6 +415,7 @@ function syncDefaultRule() {
 }
 
 function openDetail(row: LevelStats) {
+  skuRows.value = []
   currentLevel.value = row
   view.value = 'detail'
   page.value = 1
@@ -553,6 +540,38 @@ const pagedSkuRows = computed(() =>
   filteredSkuRows.value.slice((page.value - 1) * pageSize, page.value * pageSize),
 )
 
+watch(skuKeyword, () => { page.value = 1 })
+
+const quotes = ref<Record<number, LevelPriceRulePreview>>({})
+const previewLines = computed(() => {
+  const changed = defaultMethod.value !== (defaultRule.value?.price_method ?? 'percent')
+    || defaultValue.value !== Number(defaultRule.value?.price_value ?? 0)
+  return pagedSkuRows.value.map(row => {
+    const sku_id = row.sku.id
+    if (row.edited) return { sku_id, price_method: row.method, price_value: row.value }
+    if (!row.rule && changed) {
+      return { sku_id, price_method: defaultMethod.value, price_value: defaultValue.value }
+    }
+    return { sku_id }
+  })
+})
+
+watch(previewLines, (lines, _, onCleanup) => {
+  const id = currentLevel.value?.id
+  quotes.value = {}
+  if (!id || !lines.length) return
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      const { items } = await levelPriceApi.previewBatch(id, lines)
+      if (active) quotes.value = Object.fromEntries(items.map(item => [item.sku_id, item]))
+    } catch {
+      if (active) message.warning('等级试算失败，请检查规则')
+    }
+  }, 250)
+  onCleanup(() => { active = false; clearTimeout(timer) })
+})
+
 const skuColumns = computed<DataTableColumns<SkuRuleRow>>(() => [
   {
     title: '商品', key: 'spu', minWidth: 160, ellipsis: { tooltip: true },
@@ -561,45 +580,55 @@ const skuColumns = computed<DataTableColumns<SkuRuleRow>>(() => [
   { title: 'SKU 规格', key: 'specs', minWidth: 140, ellipsis: { tooltip: true }, render: (r) => specsText(r.sku) },
   {
     title: '建议零售价', key: 'base', width: 110,
-    render: (r) => `¥${suggestedBase(r.sku).toFixed(2)}`,
+    render: (r) => quotes.value[r.sku.id] ? `¥${quotes.value[r.sku.id].suggested_price}` : '—',
+  },
+  {
+    title: '最低售价', key: 'min_price', width: 110,
+    render: (r) => quotes.value[r.sku.id] ? `¥${quotes.value[r.sku.id].min_price}` : '—',
   },
   {
     title: '规则来源', key: 'source', width: 100,
     render: (r) => {
-      const label = r.rule ? 'SKU 专属' : defaultRule.value ? '等级默认' : '未设置'
+      const label = previewLines.value.find(line => line.sku_id === r.sku.id)?.price_method ? '未保存试算' : r.rule ? 'SKU 专属' : defaultRule.value ? '等级默认' : '未设置'
       return h(NTag, { size: 'small', type: r.rule ? 'warning' : 'default', bordered: false }, { default: () => label })
     },
   },
   {
     title: '计算方式', key: 'method', width: 150,
     render: (r) => h(NSelect, {
+      disabled: readOnlyLevel.value,
       value: r.method,
       size: 'small',
       options: methodOptions,
       style: 'width: 130px',
-      'onUpdate:value': (v: PriceMethod) => { r.method = v },
+      'onUpdate:value': (v: PriceMethod) => { r.method = v; r.edited = true },
     }),
   },
   {
     title: '数值', key: 'value', width: 170,
     render: (r) => h('div', { style: 'display:flex;align-items:center;gap:4px' }, [
       h(NInputNumber, {
+        disabled: readOnlyLevel.value,
         value: r.value,
         size: 'small',
         precision: 2,
         style: 'width: 110px',
-        'onUpdate:value': (v: number | null) => { r.value = v ?? 0 },
+        'onUpdate:value': (v: number | null) => { r.value = v ?? 0; r.edited = true },
       }),
       h('span', { style: 'font-size:12px;color:var(--text-3)' }, r.method === 'percent' ? '%' : '元'),
     ]),
   },
   {
-    title: '等级价', key: 'level_price', width: 110,
-    render: (r) => h('span', { style: 'color:#ea580c;font-weight:600' }, `¥${levelPriceOf(r).toFixed(2)}`),
+    title: '等级价', key: 'level_price', width: 185,
+    render: (r) => {
+      const quote = quotes.value[r.sku.id]
+      return quote ? h('strong', { style: 'color:#ea580c' },
+        `¥${quote.level_price}${quote.clamped ? '（已按最低售价）' : ''}`) : '—'
+    },
   },
   {
     title: '操作', key: 'actions', width: 96,
-    render: (r) => actionBar([
+    render: (r) => readOnlyLevel.value ? '只读' : actionBar([
       actionIcon({ icon: 'save', label: '保存规则', loading: savingSkuIds.value.has(r.sku.id), onClick: () => saveSkuRule(r) }),
       r.rule && actionIcon({ icon: 'delete', label: '清除', onClick: () => removeSkuRule(r) }),
     ]),

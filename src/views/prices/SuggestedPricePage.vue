@@ -144,7 +144,7 @@
                   <n-input-number
                     :value="sku.cost_price"
                     size="small"
-                    :precision="2"
+                    :precision="4"
                     :min="0"
                     :show-button="false"
                     style="width: 100%"
@@ -172,7 +172,7 @@
                   <n-input-number
                     :value="sku.price_value"
                     size="small"
-                    :precision="2"
+                    :precision="4"
                     :show-button="false"
                     style="width: 100%"
                     @update:value="(v) => { sku.price_value = v ?? 0 }"
@@ -185,14 +185,14 @@
 
                 <!-- 最低售价（服务端下发只读） -->
                 <div class="col-right min-price-cell">
-                  {{ sku.min_price != null && sku.min_price !== '' ? formatMoney(sku.min_price) : '—' }}
+                  {{ displayPrice(sku, 'min_price') }}
                 </div>
 
                 <!-- 建议零售价实时预览 -->
                 <div class="col-right suggested-price-cell">
-                  <span class="suggested-price-val">¥{{ suggestedPrice(sku).toFixed(2) }}</span>
-                  <span v-if="hasSuggestedDiff(sku)" class="suggested-price-old">
-                    原 ¥{{ originalSuggestedPrice(sku).toFixed(2) }}
+                  <span class="suggested-price-val">{{ displayPrice(sku, 'suggested_price') }}</span>
+                  <span v-if="previews[sku.id] && sku.suggested_price != null && previews[sku.id].suggested_price !== sku.suggested_price" class="suggested-price-old">
+                    原 {{ formatMoney(sku.suggested_price) }}
                   </span>
                 </div>
 
@@ -254,12 +254,12 @@
 
 <script setup lang="ts">
 import { pinyinCascaderFilter } from '@/utils/pinyin'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useMessage, useDialog } from 'naive-ui'
 import { productApi, categoryApi, PAGE_SIZE } from '@/api'
-import { calcSuggestedPrice, formatMoney } from '@/utils/format'
+import { formatMoney } from '@/utils/format'
 import { confirmAction } from '@/utils/confirm'
-import type { Category, ProductSKU, ProductSPU, PriceMethod } from '@/types'
+import type { Category, PricePreviewResult, ProductSKU, ProductSPU, PriceMethod } from '@/types'
 
 interface SkuSnapshot {
   cost_price: number
@@ -364,18 +364,36 @@ function spuDirtyCount(spuId: number): number {
   return count
 }
 
-function suggestedPrice(sku: ProductSKU): number {
-  return calcSuggestedPrice(sku)
-}
+const previews = ref<Record<number, PricePreviewResult>>({})
+watch(() => dirtySkus.value.map(sku => ({
+  id: sku.id,
+  input: {
+    ...snapshotOf(sku), base_qty: Number(sku.base_qty),
+    min_price_method: sku.min_price_method ?? 'amount',
+    min_price_value: Number(sku.min_price_value ?? 0),
+  },
+})), (rows, _, onCleanup) => {
+  previews.value = {}
+  if (!rows.length) return
+  let active = true
+  const timer = setTimeout(async () => {
+    try {
+      for (let i = 0; i < rows.length && active; i += 500) {
+        const batch = rows.slice(i, i + 500)
+        const { items } = await productApi.pricePreview(batch.map(row => row.input))
+        if (!active) return
+        batch.forEach((row, index) => { previews.value[row.id] = items[index] })
+      }
+    } catch {
+      if (active) message.warning('价格试算失败，请检查输入')
+    }
+  }, 300)
+  onCleanup(() => { active = false; clearTimeout(timer) })
+})
 
-function originalSuggestedPrice(sku: ProductSKU): number {
-  const orig = originalMap.value[sku.id]
-  return orig ? calcSuggestedPrice(orig) : calcSuggestedPrice(sku)
-}
-
-function hasSuggestedDiff(sku: ProductSKU): boolean {
-  if (!isSkuDirty(sku)) return false
-  return Math.abs(suggestedPrice(sku) - originalSuggestedPrice(sku)) > 0.004
+function displayPrice(sku: ProductSKU, key: 'suggested_price' | 'min_price') {
+  const price = isSkuDirty(sku) ? previews.value[sku.id]?.[key] : sku[key]
+  return price == null ? '—' : formatMoney(price)
 }
 
 function specsLabel(sku: ProductSKU): string {

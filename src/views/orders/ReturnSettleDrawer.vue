@@ -93,7 +93,7 @@
                     <tr>
                       <th>订单号 / 送达日</th>
                       <th class="num-col">实送</th>
-                      <th class="num-col">已收/抹零/平入</th>
+                      <th class="num-col">已收/抹零/平入/互抵</th>
                       <th class="num-col">剩余待核销</th>
                       <th style="width: 96px">操作</th>
                     </tr>
@@ -106,7 +106,7 @@
                       </td>
                       <td class="num-col">{{ formatMoney(o.delivered_amount ?? o.total_amount) }}</td>
                       <td class="num-col sub-text">
-                        {{ formatMoney(o.paid_amount) }} / {{ formatMoney(o.discount_amount) }} / {{ formatMoney(o.return_settled_amount ?? 0) }}
+                        {{ formatMoney(o.paid_amount) }} / {{ formatMoney(o.discount_amount) }} / {{ formatMoney(o.return_settled_amount ?? 0) }} / {{ formatMoney(Number(o.vendor_offset_amount || 0)) }}
                       </td>
                       <td class="num-col">
                         <span class="amt-red">{{ formatMoney(remainingOrderCents(o) / 100) }}</span>

@@ -311,7 +311,7 @@
     <n-modal
       v-model:show="deliverVisible"
       preset="card"
-      :title="deliverOrderIds.length > 1 ? `批量已送达（已选 ${deliverOrderIds.length} 张）` : '确认送达'"
+      :title="pickupOnly ? '确认提货' : deliverOrderIds.length > 1 ? `批量已送达（已选 ${deliverOrderIds.length} 张）` : '确认送达'"
       style="width: 480px; max-width: 95vw"
       :mask-closable="!saving"
     >
@@ -319,13 +319,13 @@
         确认后将把 {{ deliverOrderIds.length }} 张订单标记为「已送达」并扣减库存。
       </n-alert>
       <n-form label-placement="left" label-width="96">
-        <n-form-item label="送达时间">
+        <n-form-item :label="pickupOnly ? '提货时间' : '送达时间'">
           <n-date-picker v-model:value="deliverAt" type="datetime" clearable placeholder="留空按当前时间" style="width: 100%" />
         </n-form-item>
       </n-form>
       <template #footer>
         <n-button @click="deliverVisible = false">取消</n-button>
-        <n-button type="primary" :loading="saving" @click="submitDeliver">确认送达</n-button>
+        <n-button type="primary" :loading="saving" @click="submitDeliver">{{ pickupOnly ? '确认提货' : '确认送达' }}</n-button>
       </template>
     </n-modal>
 
@@ -652,7 +652,7 @@ const columns = computed<DataTableColumns<OrderListItem>>(() => [
         active && row.delivery_mode === 'freight' && row.freight_shipment_id
           ? h(NButton, { size: 'small', text: true, type: 'info', onClick: () => openHandoverModal([row]) }, { default: () => '交车' })
           : null,
-        active && h(NButton, { size: 'small', text: true, type: 'success', onClick: () => openDeliverModal([row.id]) }, { default: () => '送达' }),
+        active && h(NButton, { size: 'small', text: true, type: 'success', onClick: () => openDeliverModal([row.id]) }, { default: () => row.delivery_mode === 'pickup' ? '确认提货' : '送达' }),
         row.status === 'pending' && h(NButton, { size: 'small', text: true, type: 'error', onClick: () => openCancel(row) }, { default: () => '取消' }),
         actionIcon({ icon: 'view', label: '查看', type: 'default', onClick: () => openDrawer(row) }),
       ])
@@ -945,6 +945,9 @@ function reportBatchResult(verb: string, successCount: number, skipped: SkippedI
 // ---------- 批量已送达（单条 / 批量） ----------
 const deliverVisible = ref(false)
 const deliverOrderIds = ref<number[]>([])
+const pickupOnly = computed(() => deliverOrderIds.value.length > 0 && deliverOrderIds.value.every(
+  id => list.value.some(row => row.id === id && row.delivery_mode === 'pickup'),
+))
 const deliverAt = ref<number | null>(null)
 
 function openDeliverModal(ids: number[]) {

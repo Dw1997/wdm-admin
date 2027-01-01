@@ -27,7 +27,7 @@
           </div>
           <div class="control-actions">
             <n-checkbox
-              v-if="hasQrCode"
+              v-if="hasQrCode && canCollect"
               :checked="showQrCode"
               @update:checked="onQrCodeToggle"
             >
@@ -59,7 +59,7 @@
 
       <template #footer>
         <div class="slip-footer">
-          <span class="footer-hint">复制后可直接粘贴到微信发给客户</span>
+          <span class="footer-hint">{{ canCollect ? '复制后可直接粘贴到微信发给客户' : '无需催款，仅供核对明细' }}</span>
           <n-space :size="8">
             <n-button :disabled="!canOperate" @click="downloadSlip">下载图片</n-button>
             <n-button
@@ -86,6 +86,7 @@ import {
   copyCanvasImage,
   downloadCanvasImage,
   drawPaymentSlipCanvasAsync,
+  slipAmount,
   type PaymentSlipOptions,
 } from '@/utils/paymentSlipImage'
 import {
@@ -129,15 +130,16 @@ let renderSeq = 0
 let dataSeq = 0
 let remarkTimer: ReturnType<typeof setTimeout> | null = null
 
+const canCollect = computed(() => billsData.value && slipAmount(billsData.value, overdueOnly.value) > 0)
 const title = computed(
-  () => `${props.customerName || billsData.value?.summary.name || '客户'} · 收款单`,
+  () => `${props.customerName || billsData.value?.summary.name || '客户'} · ${canCollect.value ? '收款单' : '账单明细'}`,
 )
 const allCount = computed(() => billsData.value?.bills.length || 0)
 const overdueCount = computed(
   () => billsData.value?.bills.filter((b) => Number(b.overdue_days || 0) > 0).length || 0,
 )
 const spinning = computed(() => fetching.value || (rendering.value && !previewUrl.value))
-const canOperate = computed(() => Boolean(previewUrl.value) && !spinning.value)
+const canOperate = computed(() => Boolean(canCollect.value && previewUrl.value) && !fetching.value && !rendering.value)
 
 function clearRemarkTimer() {
   if (remarkTimer) {
@@ -250,7 +252,7 @@ function onQrCodeToggle(val: boolean) {
 }
 
 function copySlip() {
-  if (!latestCanvas) return
+  if (!canOperate.value || !latestCanvas) return
   copying.value = true
   copyCanvasImage(latestCanvas)
     .then((copied) => {
@@ -266,7 +268,7 @@ function copySlip() {
 }
 
 function downloadSlip() {
-  if (!latestCanvas) return
+  if (!canOperate.value || !latestCanvas) return
   const rawName = props.customerName || billsData.value?.summary.name || '客户'
   const safeName = rawName.replace(/[\\/:*?"<>|\r\n]/g, '').trim() || '客户'
   const d = new Date()

@@ -9,7 +9,7 @@
           <n-button type="primary" @click="openCreate">新建账户</n-button>
         </div>
       </div>
-      <n-alert type="info" :bordered="false" style="margin-bottom: 16px">账户通过角色获得权限；新建账户时设置初始密码，之后可在列表中重置密码。</n-alert>
+      <n-alert type="info" :bordered="false" style="margin-bottom: 16px">销售请在销售管理 → 销售列表中新建和维护。账户通过角色获得权限；新建账户时设置初始密码，之后可在列表中重置密码。</n-alert>
       <n-data-table :columns="columns" :data="accounts" :loading="loading" :bordered="false" size="small" />
     </div>
 
@@ -19,7 +19,7 @@
         <n-form-item v-if="!form.id" label="初始密码"><n-input v-model:value="form.password" type="password" show-password-on="click" placeholder="至少 6 位" /></n-form-item>
         <n-form-item label="姓名"><n-input v-model:value="form.real_name" /></n-form-item>
         <n-form-item label="手机号"><n-input v-model:value="form.phone" placeholder="移动端登录手机号" /></n-form-item>
-        <n-form-item label="角色">
+        <n-form-item label="角色" required>
           <n-select v-model:value="form.role_id" :options="roleOptions" placeholder="选择角色" />
         </n-form-item>
         <n-form-item label="启用"><n-switch v-model:value="form.is_active" /></n-form-item>
@@ -32,6 +32,7 @@
 
     <n-modal v-model:show="passwordVisible" :title="`重置密码 · ${passwordAccount?.username || ''}`" preset="card" style="width: 460px">
       <n-form label-placement="left" label-width="110">
+        <n-form-item v-if="isSelf" label="原密码" required><n-input v-model:value="oldPassword" type="password" show-password-on="click" /></n-form-item>
         <n-form-item label="新密码"><n-input v-model:value="newPassword" type="password" show-password-on="click" placeholder="至少 6 位" /></n-form-item>
         <n-form-item label="确认密码"><n-input v-model:value="confirmPassword" type="password" show-password-on="click" placeholder="再次输入新密码" /></n-form-item>
       </n-form>
@@ -52,6 +53,7 @@
 
 <script setup lang="ts">
 import { h, ref, reactive, computed, onMounted } from 'vue'
+import { useAuthStore } from '@/stores/auth'
 import { useRouter } from 'vue-router'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { accountApi, roleApi } from '@/api'
@@ -62,6 +64,7 @@ import type { SystemAccount, RoleConfig, PromotionQrcode } from '@/types'
 
 const message = useMessage()
 const router = useRouter()
+const auth = useAuthStore()
 const accounts = ref<SystemAccount[]>([])
 const roles = ref<RoleConfig[]>([])
 const loading = ref(false)
@@ -73,11 +76,18 @@ const form = reactive<any>({ id: 0, username: '', password: '', real_name: '', p
 const passwordVisible = ref(false)
 const passwordSaving = ref(false)
 const passwordAccount = ref<SystemAccount | null>(null)
+const isSelf = computed(() => !!passwordAccount.value && passwordAccount.value.id === auth.user?.id)
+const oldPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
 const qrVisible = ref(false)
 const qrAccount = ref<SystemAccount | null>(null)
 const phonePattern = /^1[3-9]\d{9}$/
+
+function canPromote(r: SystemAccount) {
+  return r.is_active && ['admin', 'sales'].includes(r.role_code)
+    && roles.value.some(role => role.id === r.role_id && role.is_active)
+}
 
 function openQrcode(r: SystemAccount) {
   qrAccount.value = r
@@ -98,17 +108,17 @@ const columns = computed<DataTableColumns<SystemAccount>>(() => [
   { title: '姓名', key: 'real_name', width: 110, render: (r) => r.real_name || '—' },
   { title: '手机号', key: 'phone', width: 130, render: (r) => r.phone || '—' },
   { title: '角色', key: 'role_name', width: 140, render: (r) => h('div', [r.role_name, h('div', { style: 'font-size:12px;color:var(--text-3)' }, r.role_code)]) },
-  { title: '平台', key: 'platform', width: 110, render: (r) => h(NTag, { size: 'small', type: r.platform === 'web' ? 'primary' : 'warning' }, { default: () => r.platform === 'web' ? 'Web 管理端' : '销售端' }) },
+  { title: '平台', key: 'platforms', width: 155, render: (r) => r.platforms.map((platform) => platform === 'web' ? 'Web 管理端' : '移动端').join('、') },
   { title: '状态', key: 'is_active', width: 70, render: (r) => h(NTag, { size: 'small', type: r.is_active ? 'success' : 'error' }, { default: () => r.is_active ? '启用' : '禁用' }) },
   { title: '推广码', key: 'invite_code', width: 90, render: (r) => r.is_active ? (r.invite_code || '—') : '已失效' },
   { title: '最后登录', key: 'last_login_at', width: 150, render: (r) => r.last_login_at ? formatDate(r.last_login_at) : '—' },
   { title: '操作', key: 'actions', width: 150, render: (r) => r.role_code === 'sales'
     ? actionBar([
-        r.is_active && actionIcon({ icon: 'qrcode', label: '推广码', onClick: () => openQrcode(r) }),
+        canPromote(r) && actionIcon({ icon: 'qrcode', label: '推广码', onClick: () => openQrcode(r) }),
         h(NButton, { size: 'small', text: true, type: 'primary', onClick: () => router.push('/sales/list') }, { default: () => '销售管理' }),
       ])
     : actionBar([
-        r.is_active && actionIcon({ icon: 'qrcode', label: '推广码', onClick: () => openQrcode(r) }),
+        canPromote(r) && actionIcon({ icon: 'qrcode', label: '推广码', onClick: () => openQrcode(r) }),
         actionIcon({ icon: 'edit', label: '编辑', onClick: () => openEdit(r) }),
         actionIcon({ icon: 'key', label: '重置密码', onClick: () => openPassword(r) }),
         actionIcon({ icon: 'delete', label: '删除', confirm: '确认删除该账户?', onClick: () => onDelete(r) }),
@@ -125,7 +135,7 @@ async function loadRoles() {
 }
 
 function openCreate() {
-  Object.assign(form, { id: 0, username: '', password: '', real_name: '', phone: '', role_id: roles.value.find((r) => r.is_active && r.code !== 'sales')?.id ?? null, is_active: true })
+  Object.assign(form, { id: 0, username: '', password: '', real_name: '', phone: '', role_id: null, is_active: true })
   editVisible.value = true
 }
 
@@ -184,6 +194,7 @@ async function onDelete(r: SystemAccount) {
 
 function openPassword(r: SystemAccount) {
   passwordAccount.value = r
+  oldPassword.value = ''
   newPassword.value = ''
   confirmPassword.value = ''
   passwordVisible.value = true
@@ -191,8 +202,12 @@ function openPassword(r: SystemAccount) {
 
 async function onPasswordSave() {
   if (!passwordAccount.value) return
-  if (!newPassword.value || newPassword.value.length < 6) {
-    message.warning('新密码至少 6 位')
+  if (!auth.user) return message.warning('请等待当前账户信息加载完成')
+  if (isSelf.value && (oldPassword.value.length < 6 || oldPassword.value.length > 128)) {
+    return message.warning('请输入原密码（6–128 位）')
+  }
+  if (newPassword.value.length < 6 || newPassword.value.length > 128) {
+    message.warning('新密码长度须为 6–128 位')
     return
   }
   if (newPassword.value !== confirmPassword.value) {
@@ -201,7 +216,7 @@ async function onPasswordSave() {
   }
   passwordSaving.value = true
   try {
-    await accountApi.updatePassword(passwordAccount.value.id, newPassword.value)
+    await accountApi.updatePassword(passwordAccount.value.id, newPassword.value, isSelf.value ? oldPassword.value : undefined)
     message.success('密码已重置')
     passwordVisible.value = false
   } finally { passwordSaving.value = false }

@@ -113,7 +113,12 @@ function localToday(): string {
 const dateText = (s: string | null | undefined) => (s ? formatDate(s, 'YYYY-MM-DD') : '—')
 
 const paidOf = (b: Bill) =>
-  Number(b.paid_amount || 0) + Number(b.discount_amount || 0) + Number(b.return_settled_amount || 0)
+  Number(b.paid_amount || 0) + Number(b.discount_amount || 0) + Number(b.return_settled_amount || 0) + Number(b.vendor_offset_amount || 0)
+
+export function slipAmount(data: BillsResponse, overdueOnly: boolean) {
+  const balance = Math.max(0, Number(data.summary.balance))
+  return overdueOnly ? Math.min(balance, Number(data.summary.overdue_amount)) : balance
+}
 
 export async function drawPaymentSlipCanvasAsync(
   data: BillsResponse,
@@ -139,25 +144,17 @@ export async function drawPaymentSlipCanvasAsync(
     Number(summary.max_overdue_days || 0) ||
     filteredBills.reduce((m, b) => Math.max(m, Number(b.overdue_days || 0)), 0)
 
-  const mainAmount = overdueOnly
-    ? Math.max(0, billsPendingTotal)
-    : balanceNum > 0
-      ? balanceNum
-      : balanceNum < 0
-        ? 0
-        : billsPendingTotal
-  const mainLabel = overdueOnly ? '本次催收金额（仅逾期）' : '当前应收欠款'
-
-  let summaryNote = ''
-  if (!overdueOnly && (returnCreditNum > 0 || prepayNum > 0)) {
-    const parts: string[] = []
-    if (returnCreditNum > 0) parts.push(`退货挂账待抵 ¥${fmt2(returnCreditNum)}`)
-    if (prepayNum > 0) parts.push(`可用预收 ¥${fmt2(prepayNum)}`)
-    summaryNote = `说明：未结清账单合计 ¥${fmt2(billsPendingTotal)}，含${parts.join(' / ')}，以实际应收为准`
-  }
+  const mainAmount = slipAmount(data, overdueOnly)
+  const mainLabel = mainAmount <= 0 ? '本次无需付款' : overdueOnly ? '本次催收金额（仅逾期）' : '当前应收欠款'
+  const parts: string[] = []
+  if (balanceNum < 0) parts.push(`预收余额 ¥${fmt2(-balanceNum)}`)
+  if (returnCreditNum > 0) parts.push(`退货挂账待抵 ¥${fmt2(returnCreditNum)}`)
+  if (prepayNum > 0) parts.push(`可用预收 ¥${fmt2(prepayNum)}`)
+  if (billsPendingTotal > mainAmount) parts.push('待核销合计含已冲减往来的款项')
+  const summaryNote = parts.join(' · ')
 
   const qrSrc = options?.qrCodeSrc?.trim() || ''
-  const qrImg = options?.showQrCode && qrSrc ? await loadImage(qrSrc) : null
+  const qrImg = mainAmount > 0 && options?.showQrCode && qrSrc ? await loadImage(qrSrc) : null
   const showQrBlock = Boolean(options?.showQrCode && qrSrc && qrImg)
 
   const upperFont = `13px ${FONT}`
@@ -210,7 +207,7 @@ export async function drawPaymentSlipCanvasAsync(
     { label: '到期日/状态', w: 112, align: 'center' },
     { label: '实送金额', w: 106, align: 'right' },
     { label: '已付/抵扣', w: 104, align: 'right' },
-    { label: '待付金额', w: 98, align: 'right' },
+    { label: '待核销', w: 98, align: 'right' },
   ]
   const colX: number[] = [PAD_X]
   for (const c of cols) colX.push(colX[colX.length - 1] + c.w)
@@ -276,7 +273,7 @@ export async function drawPaymentSlipCanvasAsync(
   const subFont = `600 15px ${FONT}`
   drawText(
     ctx,
-    overdueOnly ? '客户逾期欠款收款单' : '客户欠款收款单',
+    mainAmount <= 0 ? '客户账单明细' : overdueOnly ? '客户逾期欠款收款单' : '客户欠款收款单',
     PAGE_W / 2,
     subtitleBase,
     subFont,
@@ -362,7 +359,7 @@ export async function drawPaymentSlipCanvasAsync(
     'right',
   )
   if (overdueNum > 0) {
-    drawText(ctx, `逾期金额 ¥${fmt2(overdueNum)}`, contentRight, summaryTop + R2_BASE, `700 15px ${FONT}`, '#dc2626', 'right')
+    drawText(ctx, `逾期待核销 ¥${fmt2(overdueNum)}`, contentRight, summaryTop + R2_BASE, `700 15px ${FONT}`, '#dc2626', 'right')
     drawText(ctx, `最长逾期 ${maxOverdueDays} 天`, contentRight, summaryTop + R3_BASE, `600 13px ${FONT}`, '#dc2626', 'right')
   } else {
     drawText(ctx, '无逾期', contentRight, summaryTop + R2_BASE, `13px ${FONT}`, '#94a3b8', 'right')

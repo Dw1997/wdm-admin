@@ -218,6 +218,8 @@
         />
         <n-input v-model:value="row.quantity" placeholder="退货数量" :allow-input="allowQtyInput(true)" />
         <n-input v-model:value="row.unit_cost" placeholder="退货单价" />
+        <n-select v-model:value="row.stockAction" placeholder="库存处理"
+          :options="[{ label: '扣自有库存', value: 'deduct' }, { label: '不扣库存', value: 'skip' }]" />
         <n-button text type="error" :disabled="returnItems.length === 1" @click="returnItems.splice(index, 1)">删除</n-button>
       </div>
 
@@ -267,7 +269,7 @@ import type {
   VendorPickupStatus,
 } from '@/types'
 
-type Row = { mode: 'spu' | 'sku'; spu_id: number | null; sku_id: number | null; quantity: string; unit_cost: string; update_cost: boolean }
+type Row = { stockAction?: 'deduct' | 'skip'; mode: 'spu' | 'sku'; spu_id: number | null; sku_id: number | null; quantity: string; unit_cost: string; update_cost: boolean }
 const blank = (): Row => ({ mode: 'spu', spu_id: null, sku_id: null, quantity: '1', unit_cost: '', update_cost: false })
 
 const COST_PATTERN = /^\d+(?:\.\d{1,4})?$/
@@ -404,7 +406,13 @@ const columns: DataTableColumns<PurchaseReceipt> = [
     render: (row) => (row.source_type === 'return' ? `-¥${row.total_amount}` : `¥${row.total_amount}`),
   },
   {
-    title: '当场已付',
+    title: '供应商互抵',
+    key: 'vendor_offset_amount',
+    width: 108,
+    render: (row) => Number(row.vendor_offset_amount) > 0 ? `¥${row.vendor_offset_amount}` : '—',
+  },
+  {
+    title: '已付金额',
     key: 'paid_amount',
     width: 100,
     render: (row) => (Number(row.paid_amount) > 0 ? `¥${row.paid_amount}` : '—'),
@@ -421,7 +429,7 @@ const columns: DataTableColumns<PurchaseReceipt> = [
     width: 160,
     render: (row) => {
       if (row.status === 'draft') {
-        return h(NButton, { text: true, type: 'primary', onClick: () => confirmDraft(row) }, { default: () => '确认入库' })
+        return h(NButton, { text: true, type: 'primary', onClick: () => confirmDraft(row) }, { default: () => row.source_type === 'order' ? '确认拿货' : '确认入库' })
       }
       if (row.status === 'confirmed' && row.source_type !== 'return') {
         return h(
@@ -840,6 +848,10 @@ async function saveReturn() {
     message.warning('请选择退回的目标供应商')
     return
   }
+  if (returnItems.value.some(row => !row.stockAction)) {
+    message.warning('请逐行选择是否扣自有库存')
+    return
+  }
   if (
     returnItems.value.some(
       (row) =>
@@ -857,6 +869,7 @@ async function saveReturn() {
       vendor_id: returnVendorId.value,
       remark: returnRemark.value.trim() || undefined,
       items: returnItems.value.map((row) => ({
+        deduct_stock: row.stockAction === 'deduct',
         spu_id: row.mode === 'spu' ? row.spu_id! : undefined,
         sku_id: row.mode === 'sku' ? row.sku_id! : null,
         quantity: row.quantity,
@@ -984,7 +997,7 @@ onMounted(async () => {
 }
 .return-row {
   display: grid;
-  grid-template-columns: 96px 2.2fr 1fr 1fr auto;
+  grid-template-columns: 92px 2fr 1fr 1fr 132px auto;
   gap: 8px;
   align-items: center;
   margin: 10px 0;

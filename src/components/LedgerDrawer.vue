@@ -185,6 +185,7 @@ function otherDeductions(r: CustomerOrderLedgerItem): { label: string; amount: s
   if (Number(r.prepay_offset_amount) > 0) items.push({ label: '预收', amount: r.prepay_offset_amount })
   const returned = Number(r.returned_amount) + Number(r.return_freight_offset_amount)
   if (returned > 0) items.push({ label: '退货', amount: returned.toFixed(2) })
+  if (Number(r.vendor_offset_amount) > 0) items.push({ label: '供应商互抵', amount: Number(r.vendor_offset_amount).toFixed(2) })
   if (Number(r.return_settled_amount) > 0) items.push({ label: '退货平单', amount: r.return_settled_amount })
   if (r.freight_mode === 'deduct' && Number(r.freight_cost) > 0 && r.freight_cost) {
     items.push({ label: '运费', amount: r.freight_cost })

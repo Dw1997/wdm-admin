@@ -10,10 +10,10 @@
       </n-alert>
       <n-tabs v-model:value="tab" type="line" @update:value="onTab">
         <n-tab-pane name="pending" tab="待审核">
-          <n-data-table :columns="columns" :data="pending" :loading="loading" :bordered="false" size="small" :scroll-x="1200" />
+          <n-data-table :columns="columns" :data="pending" :pagination="{ pageSize: PAGE_SIZE }" :loading="loading" :bordered="false" size="small" :scroll-x="1200" />
         </n-tab-pane>
         <n-tab-pane name="rejected" tab="已驳回">
-          <n-data-table :columns="columns" :data="rejected" :loading="loading" :bordered="false" size="small" :scroll-x="1200" />
+          <n-data-table :columns="columns" :data="rejected" :pagination="{ pageSize: PAGE_SIZE }" :loading="loading" :bordered="false" size="small" :scroll-x="1200" />
         </n-tab-pane>
       </n-tabs>
     </div>
@@ -46,7 +46,7 @@
           <n-select v-model:value="approveForm.sales_id" clearable filterable :filter="pinyinSelectFilter" :options="salesOpts" placeholder="不选则保持当前归属；无归属时归店家" />
         </n-form-item>
         <n-form-item label="介绍人">
-          <n-select v-model:value="approveForm.referrer_customer_id" clearable filterable :filter="pinyinSelectFilter" :options="referrerOpts" placeholder="选填，填写后该客户首单送达自动给介绍人发拉新券" />
+          <n-select v-model:value="approveForm.referrer_customer_id" clearable filterable :filter="pinyinSelectFilter" :options="referrerOpts" placeholder="选填，首单符合活动条件才发券，已发券不可改绑" />
         </n-form-item>
         <n-form-item label="结算方式">
           <n-select
@@ -112,7 +112,8 @@
 
 <script setup lang="ts">
 import { pinyinSelectFilter } from '@/utils/pinyin'
-import { h, ref, reactive, computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { h, ref, reactive, computed, onMounted, watch } from 'vue'
 import { NButton, NTag, useMessage, type DataTableColumns, type SelectOption } from 'naive-ui'
 import { adminCustomerApi, customerTagApi, levelApi, fetchAllPages, PAGE_SIZE } from '@/api'
 import { formatPhone } from '@/utils/format'
@@ -120,6 +121,8 @@ import type { AdminCustomer, CheckoutPayMode, CustomerTag, LevelConfig, SalesOpt
 import RegionPicker from '@/components/RegionPicker.vue'
 
 const message = useMessage()
+const route = useRoute()
+const router = useRouter()
 const tab = ref('pending')
 const pending = ref<AdminCustomer[]>([])
 const rejected = ref<AdminCustomer[]>([])
@@ -230,8 +233,8 @@ async function load() {
   loading.value = true
   try {
     ;[pending.value, rejected.value] = await Promise.all([
-      adminCustomerApi.list({ status: 'pending', page_size: 100 }),
-      adminCustomerApi.list({ audit: 'rejected', page_size: 100 }),
+      fetchAllPages((page) => adminCustomerApi.list({ status: 'pending', page, page_size: PAGE_SIZE })),
+      fetchAllPages((page) => adminCustomerApi.list({ audit: 'rejected', page, page_size: PAGE_SIZE })),
     ])
   } finally { loading.value = false }
 }
@@ -274,11 +277,9 @@ async function onApprove() {
       delivery_region_id: approveForm.delivery_region_id ?? undefined,
       detail_address: detail || undefined,
       address: !approveForm.delivery_region_id && detail ? detail : undefined,
-      referrer_customer_id: approveForm.referrer_customer_id
-        ? approveForm.referrer_customer_id
-        : target.value.referrer_customer_id
-          ? 0
-          : undefined,
+      referrer_customer_id: approveForm.referrer_customer_id === (target.value.referrer_customer_id ?? null)
+        ? undefined
+        : approveForm.referrer_customer_id ?? 0,
       checkout_pay_mode: approveForm.checkout_pay_mode === 'follow' ? null : approveForm.checkout_pay_mode,
     })
     message.success('已通过')
@@ -349,6 +350,25 @@ function loadActiveCustomers() {
   ).then((list) => { activeCustomers.value = list })
 }
 
+const ready = ref(false)
+const auditCustomerId = computed(() => route.name === 'customers-audit' ? route.query.customer_id : undefined)
+watch([ready, auditCustomerId], async ([loaded, id]) => {
+  if (!loaded || typeof id !== 'string' || !/^\d+$/.test(id)) return
+  const customer = await adminCustomerApi.get(Number(id))
+  if (auditCustomerId.value !== id) return
+  await router.replace({ query: { ...route.query, customer_id: undefined } })
+  if (route.name !== 'customers-audit' || saving.value) return
+  rejectVisible.value = false
+  mergeVisible.value = false
+  approveVisible.value = false
+  if (customer.status !== 'pending') {
+    message.info('该客户状态已变化')
+    return
+  }
+  tab.value = 'pending'
+  openApprove(customer)
+})
+
 onMounted(async () => {
   ;[levels.value, tags.value, salesList.value] = await Promise.all([
     levelApi.list(),
@@ -356,6 +376,7 @@ onMounted(async () => {
     adminCustomerApi.salesOptions(),
     loadActiveCustomers(),
   ])
+  ready.value = true
   load()
 })
 </script>

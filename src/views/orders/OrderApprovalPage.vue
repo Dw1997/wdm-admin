@@ -290,10 +290,12 @@ import { adminCustomerApi, fetchAllPages, orderApi } from '@/api'
 import type { OrderApprovalItem, OrderApprovalRecord, OrderListItem, OrderPriceAdjustment, SalesOption } from '@/types'
 import { ORDER_PRICE_ADJUSTMENT_STATUS, ORDER_SOURCE } from '@/utils/dict'
 import { formatDate } from '@/utils/format'
+import { useWarningNotifier } from '@/utils/warnings'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
 const router = useRouter()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 
 const list = ref<OrderApprovalItem[]>([])
 const total = ref(0)
@@ -731,8 +733,9 @@ async function confirmAdjustApprove() {
   if (!activeAdjustment.value) return
   adjustSubmitting.value = true
   try {
-    await orderApi.approveOrderPriceAdjustment(activeAdjustment.value.id, adjustApproveComment.value.trim() || null)
+    const result = await orderApi.approveOrderPriceAdjustment(activeAdjustment.value.id, adjustApproveComment.value.trim() || null)
     message.success(`订单 ${activeAdjustment.value.order_no} 改价已同意`)
+    notifyWarnings(result.warnings)
     adjustApproveVisible.value = false
     await loadAdjustments()
   } finally {

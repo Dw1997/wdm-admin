@@ -17,7 +17,7 @@
         <n-button v-if="canCancelOrder" type="error" secondary @click="cancelOrder">取消订单</n-button>
         <n-tooltip v-if="canDeliver" :disabled="!hasPendingAdjustment">
           <template #trigger>
-            <span><n-button :disabled="hasPendingAdjustment" @click="deliverVisible = true">确认送达</n-button></span>
+            <span><n-button :disabled="hasPendingAdjustment" @click="deliverVisible = true">{{ order.delivery_mode === 'pickup' ? '确认提货' : '确认送达' }}</n-button></span>
           </template>
           该订单有送达前改价待审批，同意或驳回后才能送达
         </n-tooltip>
@@ -173,7 +173,7 @@
             <template #header-extra>
               <n-space :size="8" align="center">
                 <n-button
-                  v-if="order && !['cancelled', 'rejected'].includes(order.status) && unconfirmedPurchaseCount > 0"
+                  v-if="order && !['pending_approval', 'cancelled', 'rejected'].includes(order.status) && unconfirmedPurchaseCount > 0"
                   size="small"
                   type="primary"
                   secondary
@@ -205,6 +205,10 @@
                 <span class="stat-label">优惠券抵扣{{ order.coupon_name ? `（${order.coupon_name}）` : '' }}</span>
                 <strong class="stat-value danger">−¥{{ money(order.coupon_amount) }}</strong>
               </div>
+              <div v-if="Number(order.vendor_offset_amount) > 0" class="stat-item">
+                <span class="stat-label">供应商互抵</span>
+                <strong class="stat-value">¥{{ money(Number(order.vendor_offset_amount)) }}</strong>
+              </div>
               <div v-if="Number(order.returned_amount || 0) > 0 || Number(order.return_settled_amount || 0) > 0" class="stat-item">
                 <span class="stat-label">退货冲抵</span>
                 <strong class="stat-value">¥{{ money(Number(order.returned_amount || 0) + Number(order.return_settled_amount || 0)) }}</strong>
@@ -218,9 +222,9 @@
             <div v-if="canRecordPayment" class="payment-form-box">
               <div class="payment-form-head">
                 <span class="form-title">登记付款</span>
-                <span v-if="order.status !== 'delivered'" class="hint">当前订单尚未送达，登记的付款将作为预收款记录，送达时自动衔接。</span>
+                <span v-if="order.status !== 'delivered'" class="hint">当前订单尚未送达，登记的付款将作为预收款记录，送达时自动衔接，送达后可抹零。</span>
               </div>
-              <div class="payment-form-grid">
+              <div class="payment-form-grid" :inert="paySaving">
                 <label class="field">
                   <span>付款金额（元）</span>
                   <n-input v-model:value="payForm.amount" placeholder="请输入实收金额" />
@@ -229,7 +233,7 @@
                   <span>收款方式</span>
                   <n-select v-model:value="payForm.method" :options="paymentMethods" />
                 </label>
-                <label class="field">
+                <label v-if="order.status === 'delivered'" class="field">
                   <span>抹零金额（选填）</span>
                   <n-input v-model:value="payForm.rounding_amount" placeholder="0.00" />
                 </label>
@@ -296,7 +300,7 @@
                 <strong class="stat-value warning">¥{{ money(order.commission_amount) }}</strong>
               </div>
               <div class="stat-item">
-                <span class="stat-label">订单利润</span>
+                <span class="stat-label">{{ order.status === 'delivered' ? '订单利润' : '预计利润' }}</span>
                 <strong class="stat-value danger">¥{{ money(order.profit) }}</strong>
               </div>
             </div>
@@ -419,13 +423,16 @@
 
 <script setup lang="ts">
 import { pinyinSelectFilter } from '@/utils/pinyin'
+import { useFinanceSubmit } from '@/utils/financeSubmit'
 import { computed, h, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NInput, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { fetchAllPages, financeApi, orderApi, purchaseApi, vendorApi } from '@/api'
 import type { OrderApprovalRecord, OrderListItem, OrderPaymentRecord, OrderReturnSettlementRecord } from '@/types'
+import { formatCostPrice, skuProfit } from '@/utils/orderProfit'
 import { formatDate } from '@/utils/format'
+import { useWarningNotifier } from '@/utils/warnings'
 import { PAYMENT_METHOD } from '@/utils/dict'
 import { copyCanvasImage, downloadCanvasImage, drawOrderReceiptCanvasAsync } from '@/utils/orderReceiptImage'
 import { confirmAction } from '@/utils/confirm'
@@ -440,6 +447,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const message = useMessage()
+const notifyWarnings = useWarningNotifier()
 const dialog = useDialog()
 
 const loading = ref(true)
@@ -623,16 +631,15 @@ const itemColumns = computed<DataTableColumns<OrderListItem['items'][number]>>((
       },
     },
     { title: '拿货供应商', key: 'supplier_name', width: 130, render: r => r.supplier_name || '自己进货' },
-    { title: '成本', key: 'cost_price', width: 140, render: r => `¥${money(r.cost_price)}（${r.cost_status === 'actual' ? '实际' : '估计'}）` },
+    { title: '成本', key: 'cost_price', width: 140, render: r => `¥${formatCostPrice(r.cost_price)}（${r.cost_status === 'actual' ? '实际' : '估计'}）` },
     { title: '金额', key: 'amount', width: 105, render: r => `¥${money(r.amount)}` },
     {
       title: 'SKU 利润',
       key: 'sku_profit',
       width: 105,
       render: r => {
-        const qty = Number(r.delivered_quantity ?? r.quantity) || 0
-        const profit = qty * ((Number(r.unit_price) || 0) - (Number(r.cost_price) || 0))
-        return h('span', { class: 'profit-txt' }, `¥${profit.toFixed(2)}`)
+        const profit = skuProfit(r.delivered_quantity ?? r.quantity, r.unit_price, r.cost_price, r.returned_quantity, r.restocked_quantity)
+        return h('span', { class: 'profit-txt' }, `¥${profit}`)
       },
     },
     {
@@ -653,7 +660,7 @@ const itemColumns = computed<DataTableColumns<OrderListItem['items'][number]>>((
         if (r.purchase_receipt_id) {
           return h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openPurchase(r) }, { default: () => '更正拿货' })
         }
-        if (!['cancelled', 'rejected'].includes(order.value?.status || '') && Number(r.supplier_id || 0) > 0) {
+        if (!['pending_approval', 'cancelled', 'rejected'].includes(order.value?.status || '') && Number(r.supplier_id || 0) > 0) {
           return h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openPurchase(r) }, { default: () => '确认拿货' })
         }
         return '—'
@@ -895,11 +902,12 @@ async function submitPriceAdjust() {
   }
   priceAdjustSaving.value = true
   try {
-    await orderApi.createOrderPriceAdjustment(order.value.id, {
+    const result = await orderApi.createOrderPriceAdjustment(order.value.id, {
       items,
       reason: priceAdjustReason.value.trim() || undefined,
     })
     message.success('改价已生效')
+    notifyWarnings(result.warnings)
     priceAdjustVisible.value = false
     await load()
   } finally {
@@ -921,8 +929,9 @@ async function confirmAdjustApprove() {
   if (!pendingAdjustment.value) return
   adjustSubmitting.value = true
   try {
-    await orderApi.approveOrderPriceAdjustment(pendingAdjustment.value.id, adjustApproveComment.value.trim() || null)
+    const result = await orderApi.approveOrderPriceAdjustment(pendingAdjustment.value.id, adjustApproveComment.value.trim() || null)
     message.success('改价已同意')
+    notifyWarnings(result.warnings)
     adjustApproveVisible.value = false
     await load()
   } finally {
@@ -948,10 +957,16 @@ async function confirmAdjustReject() {
   }
 }
 
+const sendPayment = useFinanceSubmit(() => load())
+
 async function submitPayment() {
-  if (!order.value) return
+  if (!order.value || paySaving.value) return
+  if (payForm.paid_at && dayjs(payForm.paid_at).valueOf() > Date.now()) {
+    message.warning('收款时间不能晚于当前时间')
+    return
+  }
   const amountVal = payForm.amount.trim()
-  const roundingVal = payForm.rounding_amount.trim() || '0'
+  const roundingVal = order.value.status === 'delivered' ? payForm.rounding_amount.trim() || '0' : '0'
   if (!/^\d+(?:\.\d{1,2})?$/.test(amountVal) || Number(amountVal) <= 0) {
     message.warning('请填写有效的付款金额（大于 0，最多 2 位小数）')
     return
@@ -968,7 +983,7 @@ async function submitPayment() {
   }
   paySaving.value = true
   try {
-    await financeApi.createPayment({
+    const payload = {
       customer_id: order.value.customer_id,
       amount: Number(amountVal).toFixed(2),
       rounding_amount: Number(roundingVal) > 0 ? Number(roundingVal).toFixed(2) : undefined,
@@ -976,7 +991,9 @@ async function submitPayment() {
       paid_at: payForm.paid_at ? dayjs(payForm.paid_at).toISOString() : undefined,
       allocations: [{ order_id: order.value.id, amount: allocAmount.toFixed(2) }],
       remark: payForm.remark.trim() || undefined,
-    })
+    }
+    const result = await sendPayment(payload, key => financeApi.createPayment(payload, key))
+    if (!result) return
     message.success('收款已登记')
     await load()
   } finally {

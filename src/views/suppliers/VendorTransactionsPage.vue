@@ -75,23 +75,15 @@
                 @update:value="resetPage"
               />
               <n-button size="small" @click="load">刷新</n-button>
-              <n-button size="small" type="primary" @click="paymentVisible = true">登记付款</n-button>
-              <n-button
-                v-if="account?.linked_customer_id"
-                size="small"
-                type="info"
-                :disabled="maxOffset <= 0"
-                @click="openOffset"
-              >
-                两本账抵账
-              </n-button>
+              <n-button size="small" :disabled="!account || loading" @click="paymentVisible = true">登记付款</n-button>
+              <n-button size="small" type="primary" :disabled="!account || loading" @click="offsetVisible = true">手动平账</n-button>
             </n-space>
           </div>
 
           <div v-if="account" class="summary-grid">
             <div class="stat-card highlight">
-              <div class="stat-label">当前应付（我欠他）</div>
-              <div class="stat-value">¥{{ fmtMoney(account.payable_balance) }}</div>
+              <div class="stat-label">{{ Number(account.payable_balance) < 0 ? '当前预付' : '当前应付（我欠他）' }}</div>
+              <div class="stat-value">¥{{ fmtMoney(Math.abs(Number(account.payable_balance))) }}</div>
             </div>
             <div class="stat-card">
               <div class="stat-label">累计进货净额</div>
@@ -100,6 +92,10 @@
             <div class="stat-card">
               <div class="stat-label">累计付款</div>
               <div class="stat-value">¥{{ fmtMoney(account.total_payments) }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">净互抵</div>
+              <div class="stat-value">¥{{ fmtMoney(account.net_offset) }}</div>
             </div>
             <template v-if="account.linked_customer_id">
               <div class="stat-card info">
@@ -118,7 +114,7 @@
         <div class="detail-body">
           <n-tabs v-model:value="activeTab" type="line">
             <n-tab-pane name="ledger" tab="应付往来流水">
-              <n-data-table :columns="columns" :data="entries" :loading="loading" :bordered="false" />
+              <n-data-table :scroll-x="1130" :columns="columns" :data="entries" :loading="loading" :bordered="false" />
               <n-pagination
                 v-if="total > 20"
                 v-model:page="page"
@@ -128,8 +124,9 @@
                 @update:page="load"
               />
             </n-tab-pane>
-            <n-tab-pane v-if="account?.linked_customer_id" name="offsets" tab="两本账抵账记录">
-              <n-data-table :columns="offsetColumns" :data="offsets" :loading="loading" :bordered="false" />
+            <n-tab-pane name="offsets" tab="平账记录">
+              <n-data-table :scroll-x="1140" :columns="offsetColumns" :data="offsets" :loading="loading" :bordered="false" />
+              <n-pagination v-if="offsetTotal > 20" class="pager offset-pager" v-model:page="offsetPage" :item-count="offsetTotal" :page-size="20" @update:page="load" />
             </n-tab-pane>
           </n-tabs>
         </div>
@@ -137,8 +134,10 @@
     </main>
 
     <!-- 登记付款弹窗 -->
-    <n-modal v-model:show="paymentVisible" preset="card" title="登记供应商付款" style="width: 420px">
-      <n-space vertical>
+    <n-modal v-model:show="paymentVisible" preset="card" title="登记供应商付款" :closable="!saving" :mask-closable="!saving" :close-on-esc="!saving" style="width: 420px">
+      <n-space vertical v-if="account" :inert="saving">
+        <b>{{ account.vendor_name }} · 当前应付 ¥{{ fmtMoney(account.payable_balance) }}</b>
+        <small>普通付款不指定进货单，按单付款请使用手动平账。</small>
         <n-input v-model:value="amount" placeholder="付款金额" />
         <n-select v-model:value="method" :options="methods" />
         <n-date-picker v-model:value="paymentTime" type="datetime" clearable placeholder="付款时间，默认现在" />
@@ -147,24 +146,22 @@
       </n-space>
     </n-modal>
 
-    <!-- 两本账抵账弹窗 -->
-    <n-modal v-model:show="offsetVisible" preset="card" title="发起两本账抵账（应收应付互抵）" style="width: 460px">
-      <n-space vertical v-if="account">
-        <div>供应商：<strong>{{ account.vendor_name }}</strong>（应付 ¥{{ fmtMoney(account.payable_balance) }}）</div>
-        <div>关联客户：<strong>{{ account.linked_customer_name }}</strong>（应收 ¥{{ fmtMoney(account.customer_ar_balance) }}）</div>
-        <div>可抵账上限：<strong>¥{{ maxOffset.toFixed(2) }}</strong></div>
-        <n-input v-model:value="offsetAmount" placeholder="抵账金额" />
-        <n-input v-model:value="offsetRemark" placeholder="抵账说明（可选）" />
-        <n-space justify="end">
-          <n-button @click="offsetVisible = false">取消</n-button>
-          <n-button type="primary" :loading="saving" @click="submitOffset">确认抵账</n-button>
-        </n-space>
-      </n-space>
+    <VendorSettlement v-if="account && offsetVisible" :account="account" @close="offsetVisible = false" @saved="saved" />
+    <n-modal v-model:show="detailVisible" preset="card" title="平账详情" style="width:720px">
+      <template v-if="target">
+        <p>#{{ target.id }}　{{ target.vendor_name }}　{{ target.customer_name }}　{{ SETTLEMENT_DIRECTION[target.direction] }} ¥{{ target.transfer }}</p>
+        <p v-if="target.payment_id || target.vendor_payment_id">{{ target.payment_id ? '收款单' : '付款单' }} #{{ target.payment_id || target.vendor_payment_id }} {{ target.is_reversed ? '互抵已撤销，实款已保留' : '' }}</p>
+        <n-data-table v-if="target.lines.length" :columns="lineColumns" :data="target.lines" :max-height="400" />
+        <n-empty v-else description="历史对冲无逐单分配，请人工核对" />
+        <p>{{ target.remark }}</p>
+      </template>
     </n-modal>
-
-    <!-- 撤销抵账弹窗 -->
-    <n-modal v-model:show="reverseVisible" preset="card" title="撤销两本账抵账" style="width: 420px">
-      <n-space vertical>
+    <n-modal v-model:show="reverseVisible" preset="card" title="撤销互抵" :mask-closable="!saving" :closable="!saving" :close-on-esc="!saving" style="width:680px">
+      <n-space vertical v-if="target && reversePlan">
+        <b>#{{ target.id }}　{{ target.vendor_name }} / {{ target.customer_name }}　仅撤销互抵 ¥{{ target.amount }}</b>
+        <div v-if="Number(target.transfer)">保留实款 {{ SETTLEMENT_DIRECTION[target.direction] }} ¥{{ target.transfer }}</div>
+        <n-data-table :columns="lineColumns" :data="reversePlan.lines" :max-height="300" />
+        <div>撤销后应付 ¥{{ reversePlan.vendor_payable_balance }}　应收 ¥{{ reversePlan.customer_ar_balance }}</div>
         <n-input v-model:value="reverseReason" placeholder="请输入撤销原因（必填）" />
         <n-space justify="end">
           <n-button @click="reverseVisible = false">取消</n-button>
@@ -180,6 +177,10 @@ import { computed, h, onMounted, ref } from 'vue'
 import { NButton, NTag, type DataTableColumns } from 'naive-ui'
 import dayjs from 'dayjs'
 import { fetchAllPages, vendorApi } from '@/api'
+import VendorSettlement from './VendorSettlement.vue'
+import { useFinanceSubmit } from '@/utils/financeSubmit'
+import { SETTLEMENT_DIRECTION } from '@/utils/dict'
+import type { SettlementPreview, SettlementLine } from '@/types'
 import { matchAnyPinyin } from '@/utils/pinyin'
 import type { LedgerOffset, Vendor, VendorAccount, VendorLedgerEntry } from '@/types'
 
@@ -203,15 +204,23 @@ const loading = ref(false)
 const paymentVisible = ref(false)
 const offsetVisible = ref(false)
 const reverseVisible = ref(false)
-const reverseTargetId = ref<number | null>(null)
+const offsetPage = ref(1)
+const offsetTotal = ref(0)
+const detailVisible = ref(false)
+const target = ref<LedgerOffset>()
+const reversePlan = ref<SettlementPreview>()
+let generation = 0
 const reverseReason = ref('')
 const saving = ref(false)
 const amount = ref('')
 const method = ref('cash')
 const paymentTime = ref<number | null>(null)
 const remark = ref('')
-const offsetAmount = ref('')
-const offsetRemark = ref('')
+const sendPay = useFinanceSubmit(load)
+const sendReverse = useFinanceSubmit(async () => {
+  reverseVisible.value = false
+  await load()
+})
 
 const vendorTypeOptions = [
   { label: '市场店家', value: 'market' },
@@ -270,6 +279,7 @@ const labels: Record<string, string> = {
 const columns: DataTableColumns<VendorLedgerEntry> = [
   { title: '入账时间', key: 'occurred_at', width: 165, render: (row) => new Date(row.occurred_at).toLocaleString('zh-CN') },
   { title: '类型', key: 'type', width: 110, render: (row) => labels[row.type] || row.type },
+  { title: '平账单', key: 'offset_id', width: 85, render: row => row.offset_id ? '#' + row.offset_id : '—' },
   { title: '采购单', key: 'purchase_receipt_id', width: 85, render: (row) => (row.purchase_receipt_id ? `#${row.purchase_receipt_id}` : '—') },
   { title: '订单', key: 'order_id', width: 85, render: (row) => (row.order_id ? `#${row.order_id}` : '—') },
   {
@@ -290,7 +300,16 @@ const columns: DataTableColumns<VendorLedgerEntry> = [
   { title: '备注', key: 'remark', minWidth: 140, render: (row) => row.remark || '—' },
 ]
 
+const lineColumns: DataTableColumns<SettlementLine> = [
+  { title: '单据', key: 'no', render: row => (row.side === 'purchase' ? '进货 #' : '销售 ') + row.no },
+  { title: '原未结', key: 'before' }, { title: '互抵', key: 'offset' },
+  { title: '实款', key: 'transfer' }, { title: '余款', key: 'after' },
+]
 const offsetColumns: DataTableColumns<LedgerOffset> = [
+  { title: '平账单', key: 'id', width: 94, render: row => h(NButton, { text: true, type: 'primary',
+    onClick: () => { target.value = row; detailVisible.value = true } }, { default: () => '#' + row.id + ' 详情' }) },
+  { title: '进货 / 销售', key: 'lines', width: 98, render: row => ['purchase','sale'].map(side => row.lines.filter(l => l.side === side).length).join(' / ') },
+  { title: '实款', key: 'transfer', width: 150, render: row => Number(row.transfer) ? SETTLEMENT_DIRECTION[row.direction] + ' ¥' + row.transfer : '—' },
   { title: '时间', key: 'occurred_at', width: 165, render: (row) => new Date(row.occurred_at).toLocaleString('zh-CN') },
   { title: '客户', key: 'customer_name', width: 140 },
   { title: '抵账金额', key: 'amount', width: 115, render: (row) => `¥${Number(row.amount).toFixed(2)}` },
@@ -300,7 +319,7 @@ const offsetColumns: DataTableColumns<LedgerOffset> = [
     width: 100,
     render: (row) => {
       if (row.reversed_offset_id) return h(NTag, { size: 'small', type: 'warning' }, { default: () => `撤销#${row.reversed_offset_id}` })
-      if (row.is_reversed) return h(NTag, { size: 'small', type: 'default' }, { default: () => '已撤销' })
+      if (row.is_reversed) return h(NTag, { size: 'small', type: 'default' }, { default: () => '互抵已撤销' })
       return h(NTag, { size: 'small', type: 'success' }, { default: () => '有效' })
     },
   },
@@ -311,14 +330,23 @@ const offsetColumns: DataTableColumns<LedgerOffset> = [
     key: 'action',
     width: 85,
     render: (row) =>
-      !row.reversed_offset_id && !row.is_reversed
-        ? h(NButton, { text: true, type: 'error', onClick: () => openReverse(row.id) }, { default: () => '撤销' })
+      row.lines.length && Number(row.amount) > 0 && !row.is_reversed && !loading.value
+        ? h(NButton, { text: true, type: 'error', onClick: () => openReverse(row) }, { default: () => '撤销互抵' })
         : '—',
   },
 ]
 
 function selectVendor(id: number) {
-  if (vendorId.value === id) return
+  if (vendorId.value === id || saving.value) return
+  account.value = null
+  entries.value = []
+  offsets.value = []
+  offsetPage.value = 1
+  offsetTotal.value = total.value = 0
+  paymentVisible.value = offsetVisible.value = reverseVisible.value = detailVisible.value = false
+  amount.value = remark.value = ''
+  method.value = 'cash'
+  paymentTime.value = null
   vendorId.value = id
   activeTab.value = 'ledger'
   page.value = 1
@@ -331,6 +359,7 @@ function resetPage() {
 }
 
 async function load() {
+  const current = ++generation
   if (!vendorId.value) {
     account.value = null
     entries.value = []
@@ -347,31 +376,43 @@ async function load() {
         date_from: dateRange.value ? dayjs(dateRange.value[0]).format('YYYY-MM-DD') : undefined,
         date_to: dateRange.value ? dayjs(dateRange.value[1]).format('YYYY-MM-DD') : undefined,
       }),
-      vendorApi.listOffsets({ vendor_id: vendorId.value, page: 1, page_size: 50 }),
+      vendorApi.listOffsets({ vendor_id: vendorId.value, page: offsetPage.value, page_size: 20 }),
     ])
+    if (current !== generation) return
+    offsetTotal.value = offsetData.total
     account.value = accountData
     entries.value = pageData.items
     total.value = pageData.total
     offsets.value = offsetData.items
+  } catch {
+    if (current === generation) {
+      account.value = null
+      entries.value = []
+      offsets.value = []
+    }
   } finally {
-    loading.value = false
+    if (current === generation) loading.value = false
   }
 }
 
 async function pay() {
+  if (saving.value || account.value?.vendor_id !== vendorId.value) return
   if (!vendorId.value || !/^\d+(?:\.\d{1,2})?$/.test(amount.value) || Number(amount.value) <= 0) {
     message.warning('请填写有效付款金额')
     return
   }
   saving.value = true
   try {
-    await vendorApi.pay({
+    const payload = {
       vendor_id: vendorId.value,
       amount: amount.value,
       method: method.value,
       paid_at: paymentTime.value ? new Date(paymentTime.value).toISOString() : undefined,
       remark: remark.value,
-    })
+    }
+    const result = await sendPay(payload, key => vendorApi.pay(payload, key))
+    if (!result) return
+    for (const w of result.warnings) message.warning(w.message)
     paymentVisible.value = false
     amount.value = ''
     remark.value = ''
@@ -383,51 +424,36 @@ async function pay() {
   }
 }
 
-function openOffset() {
-  offsetAmount.value = maxOffset.value.toFixed(2)
-  offsetRemark.value = ''
-  offsetVisible.value = true
+async function saved() {
+  offsetVisible.value = false
+  page.value = offsetPage.value = 1
+  await load()
 }
 
-async function submitOffset() {
-  if (!account.value?.linked_customer_id || !vendorId.value) return
-  if (!/^\d+(?:\.\d{1,2})?$/.test(offsetAmount.value) || Number(offsetAmount.value) <= 0) {
-    message.warning('请填写有效抵账金额')
-    return
-  }
-  saving.value = true
-  try {
-    await vendorApi.createOffset({
-      customer_id: account.value.linked_customer_id,
-      vendor_id: vendorId.value,
-      amount: offsetAmount.value,
-      remark: offsetRemark.value.trim() || undefined,
-    })
-    offsetVisible.value = false
-    message.success('两本账抵账成功')
-    await load()
-  } finally {
-    saving.value = false
-  }
-}
-
-function openReverse(id: number) {
-  reverseTargetId.value = id
+async function openReverse(row: LedgerOffset) {
+  if (saving.value) return
+  const current = ++generation
+  const plan = await vendorApi.reversePreview(row.id).catch(() => null)
+  if (!plan || current !== generation || row.vendor_id !== vendorId.value) return
+  target.value = row
+  reversePlan.value = plan
   reverseReason.value = ''
   reverseVisible.value = true
 }
 
 async function submitReverse() {
-  if (!reverseTargetId.value || !reverseReason.value.trim()) {
-    message.warning('请填写撤销原因')
-    return
-  }
+  if (saving.value || !target.value || !reversePlan.value) return
+  const id = target.value.id
+  const reason = reverseReason.value.trim()
+  const snapshot = reversePlan.value.snapshot
+  if (!reason) return message.warning('请填写撤销原因')
   saving.value = true
   try {
-    await vendorApi.reverseOffset(reverseTargetId.value, reverseReason.value.trim())
+    const result = await sendReverse({ id, reason, snapshot }, key => vendorApi.reverseOffset(id, reason, snapshot, key))
+    if (!result) return
     reverseVisible.value = false
-    message.success('抵账已撤销')
-    await load()
+    message.success('已撤销互抵，实际收付款保持不变')
+    await saved()
   } finally {
     saving.value = false
   }

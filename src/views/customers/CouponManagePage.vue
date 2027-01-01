@@ -120,7 +120,7 @@
 
       <n-tab-pane name="referral" tab="拉新奖励设置与记录">
         <n-card size="small" title="拉新首单自动发券规则" class="table-card" style="margin-bottom: 12px">
-          <n-form inline label-placement="left" :show-feedback="false" style="flex-wrap: wrap; gap: 12px 16px">
+          <n-form inline label-placement="left" :disabled="!referralConfigReady || referralConfigSaving" :show-feedback="false" style="flex-wrap: wrap; gap: 12px 16px">
             <n-form-item label="自动发券开关">
               <n-switch v-model:value="referralConfig.enabled" />
             </n-form-item>
@@ -131,21 +131,22 @@
               <n-input-number v-model:value="referralConfig.coupon_min_amount" :min="0" :precision="2" style="width: 120px" />
             </n-form-item>
             <n-form-item label="有效天数">
-              <n-input-number v-model:value="referralConfig.coupon_valid_days" :min="1" :precision="0" style="width: 100px" />
+              <n-input-number v-model:value="referralConfig.coupon_valid_days" :min="1" :max="3650" :precision="0" style="width: 100px" />
             </n-form-item>
             <n-form-item label="新客首单最低实送(元)">
               <n-input-number v-model:value="referralConfig.min_order_amount" :min="0" :precision="2" style="width: 120px" />
             </n-form-item>
             <n-form-item>
-              <n-button type="primary" :loading="referralConfigSaving" @click="saveReferralConfig">保存配置</n-button>
+              <n-button type="primary" :disabled="!referralConfigReady" :loading="referralConfigSaving" @click="saveReferralConfig">保存配置</n-button>
             </n-form-item>
           </n-form>
+          <n-button v-if="referralConfigFailed" text type="warning" @click="loadReferralConfig">配置加载失败，点击重试</n-button>
           <div style="margin-top: 8px; font-size: 12px; color: #888">
-            说明：客户 A 通过小程序分享码或由销售/管理员指定介绍客户 B；B 经审核通过且首笔订单送达完成后，系统自动发放 1 张拉新奖励券给客户 A（每个新客终生仅触发一次）。
+            活动开启时，正式新客首张送达订单实送金额大于零且达到门槛，系统给符合条件的介绍人发 1 张券。首单未获奖，后续订单不补发。
           </div>
         </n-card>
 
-        <div class="stats-grid" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
+        <div class="stats-grid">
           <n-card size="small" :bordered="false" class="stat-card">
             <div class="stat-label">累计触发次数</div>
             <div class="stat-value">{{ referralSummary.total }} <span class="unit">次</span></div>
@@ -153,6 +154,10 @@
           <n-card size="small" :bordered="false" class="stat-card">
             <div class="stat-label">已自动发券</div>
             <div class="stat-value text-green">{{ referralSummary.issued_count }} <span class="unit">张</span></div>
+          </n-card>
+          <n-card size="small" :bordered="false" class="stat-card">
+            <div class="stat-label">未获奖</div>
+            <div class="stat-value">{{ referralSummary.skipped_count }} <span class="unit">次</span></div>
           </n-card>
           <n-card size="small" :bordered="false" class="stat-card">
             <div class="stat-label">累计发放金额</div>
@@ -166,7 +171,7 @@
               v-model:value="referralQuery.status"
               :options="[
                 { label: '已发放', value: 'issued' },
-                { label: '已跳过', value: 'skipped' },
+                { label: '未获奖', value: 'skipped' },
               ]"
               clearable
               placeholder="状态"
@@ -214,7 +219,7 @@
         </n-form-item>
         <n-form-item label="有效期方式" path="validity_type" required>
           <n-radio-group v-model:value="tplForm.validity_type">
-            <n-radio value="fixed_days">发放后 N 天内有效</n-radio>
+            <n-radio value="fixed_days">发放后第 N 天 23:59:59 到期</n-radio>
             <n-radio value="fixed_range">固定起止日期</n-radio>
           </n-radio-group>
         </n-form-item>
@@ -272,7 +277,7 @@
           </n-form-item>
           <n-form-item label="有效期方式" path="validity_type" required>
             <n-radio-group v-model:value="issueForm.validity_type">
-              <n-radio value="fixed_days">发放后 N 天内有效</n-radio>
+              <n-radio value="fixed_days">发放后第 N 天 23:59:59 到期</n-radio>
               <n-radio value="fixed_range">固定起止日期</n-radio>
             </n-radio-group>
           </n-form-item>
@@ -367,7 +372,8 @@ import { h, ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NSwitch, NTag, NSpace, useMessage, type DataTableColumns, type FormInst, type FormItemRule, type FormRules } from 'naive-ui'
 import dayjs from 'dayjs'
-import { couponApi, customerApi, customerTagApi, levelApi } from '@/api'
+import utc from 'dayjs/plugin/utc'
+import { couponApi, customerApi, customerTagApi, fetchAllPages, levelApi } from '@/api'
 import type {
   CouponTemplate,
   CouponType,
@@ -375,6 +381,23 @@ import type {
   CustomerCouponRecord,
   ReferralRewardRecord,
 } from '@/types'
+
+dayjs.extend(utc)
+
+function beijingDate(value: string | null | undefined) {
+  return dayjs.utc(value).utcOffset(8).format('YYYY-MM-DD')
+}
+
+// 网络超时后重复提交相同表单时复用原键。成功后允许主动发放同一批券。
+const pendingKeys = new Map<string, string>()
+async function submitCoupon<T>(action: string, payload: unknown, send: (key: string) => Promise<T>) {
+  const signature = JSON.stringify([action, payload])
+  const key = pendingKeys.get(signature) ?? crypto.randomUUID?.() ?? `coupon-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  pendingKeys.set(signature, key)
+  const result = await send(key)
+  pendingKeys.delete(signature)
+  return result
+}
 
 const router = useRouter()
 const message = useMessage()
@@ -389,7 +412,9 @@ const COUPON_TYPE_MAP: Record<CouponType, { label: string; type: 'success' | 'in
 }
 
 const RECORD_STATUS_MAP: Record<string, { label: string; type: 'success' | 'info' | 'default' | 'error' }> = {
-  unused: { label: '未使用', type: 'success' },
+  unused: { label: '可使用', type: 'success' },
+  upcoming: { label: '未生效', type: 'default' },
+  paying: { label: '支付中', type: 'info' },
   used: { label: '已使用', type: 'info' },
   expired: { label: '已过期', type: 'default' },
   voided: { label: '已作废', type: 'error' },
@@ -400,12 +425,9 @@ const couponTypeOptions = Object.entries(COUPON_TYPE_MAP).map(([value, item]) =>
   value,
 }))
 
-const recordStatusOptions = [
-  { label: '未使用', value: 'unused' },
-  { label: '已使用', value: 'used' },
-  { label: '已过期', value: 'expired' },
-  { label: '已作废', value: 'voided' },
-]
+const recordStatusOptions = Object.entries(RECORD_STATUS_MAP).map(([value, item]) => ({
+  label: item.label, value,
+}))
 
 // ---------- 发放与核销记录 ----------
 const recordsLoading = ref(false)
@@ -469,7 +491,7 @@ const recordColumns: DataTableColumns<CustomerCouponRecord> = [
     width: 150,
     render: row => {
       const threshold = Number(row.min_order_amount)
-      return `¥${Number(row.amount).toFixed(2)} · ${threshold > 0 ? `满¥${threshold.toFixed(0)}` : '无门槛'}`
+      return `¥${Number(row.amount).toFixed(2)} · ${threshold > 0 ? `满¥${threshold.toFixed(2)}` : '无门槛'}`
     },
   },
   {
@@ -482,7 +504,7 @@ const recordColumns: DataTableColumns<CustomerCouponRecord> = [
     title: '有效期',
     key: 'valid_to',
     width: 185,
-    render: row => `${dayjs(row.valid_from).format('MM-DD')} ~ ${dayjs(row.valid_to).format('YYYY-MM-DD')}`,
+    render: row => `${beijingDate(row.valid_from).slice(5)} ~ ${beijingDate(row.valid_to)}`,
   },
   {
     title: '状态',
@@ -524,7 +546,7 @@ const recordColumns: DataTableColumns<CustomerCouponRecord> = [
     width: 80,
     fixed: 'right',
     render: row =>
-      row.status === 'unused'
+      row.status === 'unused' || row.status === 'upcoming'
         ? h(NButton, { text: true, type: 'error', size: 'small', onClick: () => openVoidModal(row) }, () => '作废')
         : '—',
   },
@@ -567,11 +589,11 @@ async function loadTemplates(page = tplQuery.page) {
   }
 }
 
+const issuableTemplates = ref<CouponTemplate[]>([])
 const activeTemplateOptions = computed(() =>
-  templates.value
-    .filter(t => t.status === 'active')
+  issuableTemplates.value
     .map(t => ({
-      label: `${t.name}（¥${Number(t.amount).toFixed(2)}，${Number(t.min_order_amount) > 0 ? `满¥${Number(t.min_order_amount).toFixed(0)}` : '无门槛'}）`,
+      label: `${t.name}（¥${Number(t.amount).toFixed(2)}，${Number(t.min_order_amount) > 0 ? `满¥${Number(t.min_order_amount).toFixed(2)}` : '无门槛'}）`,
       value: t.id,
     })),
 )
@@ -600,8 +622,8 @@ const templateColumns: DataTableColumns<CouponTemplate> = [
     width: 185,
     render: row =>
       row.validity_type === 'fixed_days'
-        ? `发放后 ${row.valid_days} 天内有效`
-        : `${dayjs(row.valid_from).format('YYYY-MM-DD')} ~ ${dayjs(row.valid_to).format('YYYY-MM-DD')}`,
+        ? `发放后第 ${row.valid_days} 天结束时到期`
+        : `${beijingDate(row.valid_from)} ~ ${beijingDate(row.valid_to)}`,
   },
   { title: '已发 / 已用', key: 'stats', width: 100, render: row => `${row.issued_count} / ${row.used_count}` },
   {
@@ -627,7 +649,7 @@ const templateColumns: DataTableColumns<CouponTemplate> = [
     render: row =>
       h(NSpace, { size: 8 }, () => [
         h(NButton, { text: true, type: 'primary', size: 'small', onClick: () => openTemplateModal(row) }, () => '编辑'),
-        row.status === 'active'
+        row.status === 'active' && (!row.valid_to || dayjs(row.valid_to).isAfter(dayjs()))
           ? h(NButton, { text: true, type: 'success', size: 'small', onClick: () => openIssueModal(row.id) }, () => '去发券')
           : null,
       ]),
@@ -682,7 +704,7 @@ function openTemplateModal(row?: CouponTemplate) {
     tplForm.validity_type = row.validity_type
     tplForm.valid_days = row.valid_days ?? 30
     tplForm.dateRange =
-      row.valid_from && row.valid_to ? [dayjs(row.valid_from).valueOf(), dayjs(row.valid_to).valueOf()] : null
+      row.valid_from && row.valid_to ? [dayjs(beijingDate(row.valid_from)).valueOf(), dayjs(beijingDate(row.valid_to)).valueOf()] : null
     tplForm.remark = row.remark || ''
   } else {
     editingTemplateId.value = null
@@ -699,40 +721,41 @@ function openTemplateModal(row?: CouponTemplate) {
 }
 
 async function saveTemplate() {
-  try {
-    await tplFormRef.value?.validate()
-  } catch {
-    return
-  }
-  if (!tplForm.name.trim()) return message.warning('请填写模板名称')
-  if (!tplForm.amount || tplForm.amount <= 0) return message.warning('请填写大于 0 的面额')
-  const payload = {
-    name: tplForm.name.trim(),
-    coupon_type: tplForm.coupon_type,
-    amount: Number(tplForm.amount).toFixed(2),
-    min_order_amount: Number(tplForm.min_order_amount || 0).toFixed(2),
-    validity_type: tplForm.validity_type,
-    valid_days: tplForm.validity_type === 'fixed_days' ? tplForm.valid_days || 30 : null,
-    valid_from:
-      tplForm.validity_type === 'fixed_range' && tplForm.dateRange
-        ? dayjs(tplForm.dateRange[0]).startOf('day').toISOString()
-        : null,
-    valid_to:
-      tplForm.validity_type === 'fixed_range' && tplForm.dateRange
-        ? dayjs(tplForm.dateRange[1]).endOf('day').toISOString()
-        : null,
-    remark: tplForm.remark.trim() || null,
-  }
-  if (payload.validity_type === 'fixed_range' && (!payload.valid_from || !payload.valid_to)) {
-    return message.warning('请选择有效期起止日期')
-  }
+  if (tplSaving.value) return
   tplSaving.value = true
   try {
+    try {
+      await tplFormRef.value?.validate()
+    } catch {
+      return
+    }
+    if (!tplForm.name.trim()) return message.warning('请填写模板名称')
+    if (!tplForm.amount || tplForm.amount <= 0) return message.warning('请填写大于 0 的面额')
+    const payload = {
+      name: tplForm.name.trim(),
+      coupon_type: tplForm.coupon_type,
+      amount: Number(tplForm.amount).toFixed(2),
+      min_order_amount: Number(tplForm.min_order_amount || 0).toFixed(2),
+      validity_type: tplForm.validity_type,
+      valid_days: tplForm.validity_type === 'fixed_days' ? tplForm.valid_days || 30 : null,
+      valid_from:
+        tplForm.validity_type === 'fixed_range' && tplForm.dateRange
+          ? dayjs(tplForm.dateRange[0]).format('YYYY-MM-DD') + 'T00:00:00+08:00'
+          : null,
+      valid_to:
+        tplForm.validity_type === 'fixed_range' && tplForm.dateRange
+          ? dayjs(tplForm.dateRange[1]).format('YYYY-MM-DD') + 'T23:59:59+08:00'
+          : null,
+      remark: tplForm.remark.trim() || null,
+    }
+    if (payload.validity_type === 'fixed_range' && (!payload.valid_from || !payload.valid_to)) {
+      return message.warning('请选择有效期起止日期')
+    }
     if (editingTemplateId.value) {
       await couponApi.updateTemplate(editingTemplateId.value, payload)
       message.success('模板已更新')
     } else {
-      await couponApi.createTemplate(payload)
+      await submitCoupon('create', payload, key => couponApi.createTemplate(payload, key))
       message.success('模板已创建')
     }
     tplModalVisible.value = false
@@ -833,7 +856,13 @@ async function searchCustomers(query: string) {
 }
 
 async function openIssueModal(presetTemplateId?: number) {
-  if (!templates.value.length) await loadTemplates(1)
+  if (issuing.value) return
+  issuableTemplates.value = await fetchAllPages(page =>
+    couponApi.listTemplates({ issuable_only: true, page, page_size: 100 }),
+  )
+  if (presetTemplateId && !issuableTemplates.value.some(t => t.id === presetTemplateId)) {
+    return message.warning('模板已停用或过期，请重新选择')
+  }
   issueForm.mode = presetTemplateId || activeTemplateOptions.value.length ? 'template' : 'custom'
   issueForm.template_id = presetTemplateId ?? (activeTemplateOptions.value[0]?.value ?? null)
   issueForm.name = ''
@@ -854,34 +883,35 @@ async function openIssueModal(presetTemplateId?: number) {
 }
 
 async function submitIssue() {
-  try {
-    await issueFormRef.value?.validate()
-  } catch {
-    return
-  }
-  if (issueForm.mode === 'template' && !issueForm.template_id) {
-    return message.warning('请选择优惠券模板')
-  }
-  if (issueForm.mode === 'custom') {
-    if (!issueForm.name.trim()) return message.warning('请填写券名称')
-    if (!issueForm.amount || issueForm.amount <= 0) return message.warning('请填写大于 0 的面额')
-    if (issueForm.validity_type === 'fixed_range' && !issueForm.dateRange) {
-      return message.warning('请选择有效期起止日期')
-    }
-  }
-  if (issueForm.target_type === 'customers' && !issueForm.customer_ids.length) {
-    return message.warning('请至少选择 1 位客户')
-  }
-  if (issueForm.target_type === 'tags' && !issueForm.tag_ids.length) {
-    return message.warning('请至少选择 1 个客户标签')
-  }
-  if (issueForm.target_type === 'levels' && !issueForm.level_ids.length) {
-    return message.warning('请至少选择 1 个客户等级')
-  }
-
+  if (issuing.value) return
   issuing.value = true
   try {
-    const res = await couponApi.issue({
+    try {
+      await issueFormRef.value?.validate()
+    } catch {
+      return
+    }
+    if (issueForm.mode === 'template' && !issueForm.template_id) {
+      return message.warning('请选择优惠券模板')
+    }
+    if (issueForm.mode === 'custom') {
+      if (!issueForm.name.trim()) return message.warning('请填写券名称')
+      if (!issueForm.amount || issueForm.amount <= 0) return message.warning('请填写大于 0 的面额')
+      if (issueForm.validity_type === 'fixed_range' && !issueForm.dateRange) {
+        return message.warning('请选择有效期起止日期')
+      }
+    }
+    if (issueForm.target_type === 'customers' && !issueForm.customer_ids.length) {
+      return message.warning('请至少选择 1 位客户')
+    }
+    if (issueForm.target_type === 'tags' && !issueForm.tag_ids.length) {
+      return message.warning('请至少选择 1 个客户标签')
+    }
+    if (issueForm.target_type === 'levels' && !issueForm.level_ids.length) {
+      return message.warning('请至少选择 1 个客户等级')
+    }
+
+    const payload = {
       template_id: issueForm.mode === 'template' ? issueForm.template_id : null,
       name: issueForm.mode === 'custom' ? issueForm.name.trim() : null,
       coupon_type: issueForm.mode === 'custom' ? issueForm.coupon_type : null,
@@ -891,11 +921,11 @@ async function submitIssue() {
       valid_days: issueForm.mode === 'custom' && issueForm.validity_type === 'fixed_days' ? issueForm.valid_days : null,
       valid_from:
         issueForm.mode === 'custom' && issueForm.validity_type === 'fixed_range' && issueForm.dateRange
-          ? dayjs(issueForm.dateRange[0]).startOf('day').toISOString()
+          ? dayjs(issueForm.dateRange[0]).format('YYYY-MM-DD') + 'T00:00:00+08:00'
           : null,
       valid_to:
         issueForm.mode === 'custom' && issueForm.validity_type === 'fixed_range' && issueForm.dateRange
-          ? dayjs(issueForm.dateRange[1]).endOf('day').toISOString()
+          ? dayjs(issueForm.dateRange[1]).format('YYYY-MM-DD') + 'T23:59:59+08:00'
           : null,
       target_type: issueForm.target_type,
       customer_ids: issueForm.target_type === 'customers' ? issueForm.customer_ids : undefined,
@@ -903,7 +933,8 @@ async function submitIssue() {
       level_ids: issueForm.target_type === 'levels' ? issueForm.level_ids : undefined,
       quantity_per_customer: issueForm.quantity_per_customer,
       issue_remark: issueForm.issue_remark.trim() || null,
-    })
+    }
+    const res = await submitCoupon('issue', payload, key => couponApi.issue(payload, key))
     message.success(`已成功向 ${res.issued_customer_count} 位客户发放 ${res.issued_coupon_count} 张优惠券`)
     issueModalVisible.value = false
     activeTab.value = 'records'
@@ -927,11 +958,13 @@ function openVoidModal(row: CustomerCouponRecord) {
 }
 
 async function confirmVoid() {
-  if (!voidTarget.value) return
+  if (voiding.value || !voidTarget.value) return
   if (!voidReason.value.trim()) return message.warning('请填写作废原因')
   voiding.value = true
   try {
-    await couponApi.voidRecord(voidTarget.value.id, voidReason.value.trim())
+    const id = voidTarget.value.id
+    const reason = voidReason.value.trim()
+    await submitCoupon('void', { id, reason }, key => couponApi.voidRecord(id, reason, key))
     message.success('优惠券已作废')
     voidModalVisible.value = false
     loadRecords()
@@ -941,13 +974,15 @@ async function confirmVoid() {
 }
 
 // ---------- 拉新奖励配置与记录 ----------
+const referralConfigReady = ref(false)
+const referralConfigFailed = ref(false)
 const referralConfigSaving = ref(false)
 const referralConfig = reactive({
-  enabled: true,
-  reward_amount: 10,
-  coupon_min_amount: 0,
-  coupon_valid_days: 30,
-  min_order_amount: 0,
+  enabled: false,
+  reward_amount: null as number | null,
+  coupon_min_amount: null as number | null,
+  coupon_valid_days: null as number | null,
+  min_order_amount: null as number | null,
 })
 const referralLoading = ref(false)
 const referralRecords = ref<ReferralRewardRecord[]>([])
@@ -994,7 +1029,7 @@ const referralColumns: DataTableColumns<ReferralRewardRecord> = [
     title: '奖励金额',
     key: 'reward_amount',
     width: 90,
-    render: (r) => `¥${Number(r.reward_amount || 0).toFixed(2)}`,
+    render: (r) => r.status === 'issued' ? `¥${Number(r.reward_amount).toFixed(2)}` : '—',
   },
   {
     title: '发放券码',
@@ -1010,7 +1045,7 @@ const referralColumns: DataTableColumns<ReferralRewardRecord> = [
       h(
         NTag,
         { size: 'small', type: r.status === 'issued' ? 'success' : 'warning' },
-        { default: () => (r.status === 'issued' ? '已发放' : '已跳过') },
+        { default: () => (r.status === 'issued' ? '已发放' : '未获奖') },
       ),
   },
   {
@@ -1018,7 +1053,7 @@ const referralColumns: DataTableColumns<ReferralRewardRecord> = [
     key: 'skip_reason',
     width: 160,
     ellipsis: { tooltip: true },
-    render: (r) => r.skip_reason || '首单送达自动发券',
+    render: (r) => r.status === 'issued' ? '首单送达自动发券' : r.skip_reason || '—',
   },
   {
     title: '触发时间',
@@ -1029,27 +1064,38 @@ const referralColumns: DataTableColumns<ReferralRewardRecord> = [
 ]
 
 async function loadReferralConfig() {
+  referralConfigFailed.value = false
+  referralConfigReady.value = false
   try {
     const cfg = await couponApi.getReferralConfig()
     referralConfig.enabled = cfg.enabled
-    referralConfig.reward_amount = Number(cfg.reward_amount || 10)
-    referralConfig.coupon_min_amount = Number(cfg.coupon_min_amount || 0)
-    referralConfig.coupon_valid_days = Number(cfg.coupon_valid_days || 30)
-    referralConfig.min_order_amount = Number(cfg.min_order_amount || 0)
+    referralConfig.reward_amount = Number(cfg.reward_amount)
+    referralConfig.coupon_min_amount = Number(cfg.coupon_min_amount)
+    referralConfig.coupon_valid_days = Number(cfg.coupon_valid_days)
+    referralConfig.min_order_amount = Number(cfg.min_order_amount)
+    referralConfigReady.value = true
   } catch {
-    // ignore
+    referralConfigFailed.value = true
   }
 }
 
 async function saveReferralConfig() {
+  if (!referralConfigReady.value || referralConfigSaving.value) return
+  const { enabled, reward_amount, coupon_min_amount, coupon_valid_days, min_order_amount } = referralConfig
+  if (reward_amount == null || reward_amount <= 0 || coupon_min_amount == null || coupon_min_amount < 0
+    || min_order_amount == null || min_order_amount < 0
+    || ![reward_amount, coupon_min_amount, min_order_amount].every(n => Number.isFinite(n) && n < 1e10 && Number(n.toFixed(2)) === n)) {
+    message.warning('面额须大于零，门槛不能为负，金额最多 10 位整数、2 位小数')
+    return
+  }
+  if (coupon_valid_days == null || !Number.isInteger(coupon_valid_days) || coupon_valid_days < 1 || coupon_valid_days > 3650) {
+    message.warning('有效天数须为 1 至 3650 的整数')
+    return
+  }
   referralConfigSaving.value = true
   try {
     await couponApi.updateReferralConfig({
-      enabled: referralConfig.enabled,
-      reward_amount: referralConfig.reward_amount,
-      coupon_min_amount: referralConfig.coupon_min_amount,
-      coupon_valid_days: referralConfig.coupon_valid_days,
-      min_order_amount: referralConfig.min_order_amount,
+      enabled, reward_amount, coupon_min_amount, coupon_valid_days, min_order_amount,
     })
     message.success('拉新奖励配置已保存')
   } finally {

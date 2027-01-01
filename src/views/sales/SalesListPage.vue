@@ -26,7 +26,7 @@
         <n-form-item label="姓名" required><n-input v-model:value="createForm.real_name" maxlength="50" placeholder="请输入销售姓名" /></n-form-item>
         <n-form-item label="手机号" required><n-input v-model:value="createForm.phone" maxlength="11" placeholder="请输入登录手机号" /></n-form-item>
         <n-form-item label="提成比例" required><n-input v-model:value="createForm.commissionPercent" placeholder="例如 5 表示 5%"><template #suffix>%</template></n-input></n-form-item>
-        <n-form-item label="初始密码" required><n-input v-model:value="createForm.password" type="password" show-password-on="click" placeholder="至少 6 位" /></n-form-item>
+        <n-form-item label="初始密码" required><n-input v-model:value="createForm.password" type="password" show-password-on="click" placeholder="6–128 位" /></n-form-item>
         <n-form-item label="确认密码" required><n-input v-model:value="createForm.confirmPassword" type="password" show-password-on="click" /></n-form-item>
       </n-form>
       <template #footer>
@@ -37,7 +37,7 @@
 
     <n-modal v-model:show="editVisible" title="编辑销售" preset="card" style="width: 440px">
       <n-form :model="editForm" label-placement="left" label-width="80">
-        <n-form-item label="姓名"><n-input v-model:value="editForm.real_name" /></n-form-item>
+        <n-form-item label="姓名"><n-input v-model:value="editForm.real_name" maxlength="50" /></n-form-item>
         <n-form-item label="手机号"><n-input v-model:value="editForm.phone" maxlength="11" /></n-form-item>
         <n-form-item label="提成比例"><n-input v-model:value="editForm.commissionPercent" placeholder="例如 5 表示 5%"><template #suffix>%</template></n-input></n-form-item>
       </n-form>
@@ -150,8 +150,8 @@ async function createSales() {
     message.warning('提成比例请填写 0 至 100，最多两位小数')
     return
   }
-  if (createForm.password.length < 6 || createForm.password !== createForm.confirmPassword) {
-    message.warning('密码至少 6 位，且两次输入必须一致')
+  if (createForm.password.length < 6 || createForm.password.length > 128 || createForm.password !== createForm.confirmPassword) {
+    message.warning('密码长度须为 6–128 位，且两次输入必须一致')
     return
   }
   if (!salesRoleId.value) {
@@ -203,7 +203,7 @@ function openEdit(row: SystemAccount) {
     id: row.id,
     real_name: row.real_name || '',
     phone: row.phone || '',
-    commissionPercent: row.commission_rate == null ? '' : String(Number(row.commission_rate) * 100),
+    commissionPercent: row.commission_rate == null ? '' : String(Number((Number(row.commission_rate) * 100).toFixed(2))),
   })
   editVisible.value = true
 }
@@ -240,8 +240,8 @@ function openPassword(row: SystemAccount) {
 }
 
 async function savePassword() {
-  if (newPassword.value.length < 6 || newPassword.value !== confirmPassword.value) {
-    message.warning('密码至少 6 位，且两次输入必须一致')
+  if (newPassword.value.length < 6 || newPassword.value.length > 128 || newPassword.value !== confirmPassword.value) {
+    message.warning('密码长度须为 6–128 位，且两次输入必须一致')
     return
   }
   saving.value = true

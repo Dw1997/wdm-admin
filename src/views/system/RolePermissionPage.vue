@@ -22,16 +22,17 @@
         <n-form-item label="角色名称" required><n-input v-model:value="roleForm.name" /></n-form-item>
         <n-form-item label="角色编码" required><n-input v-model:value="roleForm.code" placeholder="如 sales_manager" :disabled="!!roleForm.id" /></n-form-item>
         <n-form-item label="排序"><n-input-number v-model:value="roleForm.sort_order" :min="0" /></n-form-item>
-        <n-form-item label="登录端">
-          <n-radio-group v-model:value="roleForm.platform">
-            <n-radio-button value="web">Web 管理端</n-radio-button>
-            <n-radio-button value="sales">销售端</n-radio-button>
-          </n-radio-group>
+        <n-form-item label="登录端" required>
+          <n-checkbox-group v-model:value="roleForm.platforms">
+            <n-checkbox value="web">Web 管理端</n-checkbox>
+            <n-checkbox value="app">移动端</n-checkbox>
+          </n-checkbox-group>
         </n-form-item>
         <n-form-item label="描述"><n-input v-model:value="roleForm.description" type="textarea" :rows="2" /></n-form-item>
         <n-form-item label="启用"><n-switch v-model:value="roleForm.is_active" /></n-form-item>
         <n-form-item label="权限控制">
-          <div class="permission-tree-box">
+          <span v-if="roleForm.id && roleForm.code === 'admin'">管理员固定拥有全部权限</span>
+          <div v-else class="permission-tree-box">
             <n-tree
               :data="featureTree"
               key-field="id"
@@ -109,7 +110,7 @@ const featureTree = ref<FeatureNode[]>([])
 const rolesLoading = ref(false)
 const roleModalVisible = ref(false)
 const roleSaving = ref(false)
-const roleForm = reactive<any>({ id: 0, name: '', code: '', description: '', sort_order: 0, platform: 'web', is_active: true, feature_ids: [] })
+const roleForm = reactive<any>({ id: 0, name: '', code: '', description: '', sort_order: 0, platforms: ['web'], is_active: true, feature_ids: [] })
 
 const permissionModalVisible = ref(false)
 const permissionSaving = ref(false)
@@ -125,13 +126,13 @@ const roleColumns = computed<DataTableColumns<RoleConfig>>(() => [
   { title: '角色名称', key: 'name', width: 130, render: (r) => h('div', [r.name, r.is_system ? h(NTag, { size: 'tiny', bordered: false, style: 'margin-left:4px' }, { default: () => '内置' }) : null]) },
   { title: '编码', key: 'code', width: 120 },
   { title: '排序', key: 'sort_order', width: 60 },
-  { title: '登录端', key: 'platform', width: 110, render: (r) => h(NTag, { size: 'small', type: r.platform === 'web' ? 'primary' : 'warning' }, { default: () => r.platform === 'web' ? 'Web 管理端' : '销售端' }) },
+  { title: '登录端', key: 'platforms', width: 155, render: (r) => r.platforms.map((platform) => platform === 'web' ? 'Web 管理端' : '移动端').join('、') },
   { title: '描述', key: 'description', ellipsis: { tooltip: true } },
-  { title: '权限点', key: 'feature_ids', width: 80, render: (r) => `${r.feature_ids.length}` },
+  { title: '权限点', key: 'feature_ids', width: 80, render: (r) => r.code === 'admin' ? '全部权限' : `${r.feature_ids.length}` },
   { title: '状态', key: 'is_active', width: 70, render: (r) => h(NTag, { size: 'small', type: r.is_active ? 'success' : 'error' }, { default: () => r.is_active ? '启用' : '禁用' }) },
   { title: '操作', key: 'actions', width: 115, render: (r) => actionBar([
     actionIcon({ icon: 'edit', label: '编辑', onClick: () => openRoleEdit(r) }),
-    actionIcon({ icon: 'permission', label: '权限配置', onClick: () => openAssign(r) }),
+    r.code !== 'admin' && actionIcon({ icon: 'permission', label: '权限配置', onClick: () => openAssign(r) }),
     !r.is_system && actionIcon({ icon: 'delete', label: '删除', confirm: '确认删除?', onClick: () => onRoleDelete(r) }),
   ]) },
 ])
@@ -146,7 +147,7 @@ async function loadPermissions() {
 }
 
 function openRoleCreate() {
-  Object.assign(roleForm, { id: 0, name: '', code: '', description: '', sort_order: roles.value.length + 1, platform: 'web', is_active: true, feature_ids: [] })
+  Object.assign(roleForm, { id: 0, name: '', code: '', description: '', sort_order: roles.value.length + 1, platforms: ['web'], is_active: true, feature_ids: [] })
   roleModalVisible.value = true
 }
 
@@ -163,11 +164,12 @@ function openRoleEdit(r: RoleConfig) {
 async function onRoleSave() {
   if (!roleForm.name?.trim()) return message.warning('请输入角色名称')
   if (!roleForm.code?.trim()) return message.warning('请输入角色编码')
+  if (!roleForm.platforms.length) return message.warning('请至少选择一个登录端')
   roleSaving.value = true
   try {
-    const base = { name: roleForm.name.trim(), description: roleForm.description, sort_order: roleForm.sort_order || 0, platform: roleForm.platform || 'web', is_active: roleForm.is_active }
+    const base = { name: roleForm.name.trim(), description: roleForm.description, sort_order: roleForm.sort_order || 0, platforms: roleForm.platforms, is_active: roleForm.is_active }
     const feature_ids = (roleForm.feature_ids || []).map(Number)
-    if (roleForm.id) { await roleApi.update(roleForm.id, { ...base, feature_ids }); message.success('已更新') }
+    if (roleForm.id) { await roleApi.update(roleForm.id, roleForm.code === 'admin' ? base : { ...base, feature_ids }); message.success('已更新') }
     else { await roleApi.create({ ...base, code: roleForm.code.trim(), feature_ids }); message.success('已创建') }
     roleModalVisible.value = false
     reloadRoles()

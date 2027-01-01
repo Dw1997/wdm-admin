@@ -14,6 +14,10 @@
           style="width: 240px"
           @update:value="loadPrices"
         />
+        <n-select v-model:value="priceFilter" style="width: 170px" :options="[
+          { label: '全部价格', value: 'all' }, { label: '正常', value: 'false' },
+          { label: '低于最低售价', value: 'true' },
+        ]" @update:value="loadPrices" />
         <n-button size="small" @click="loadPrices">刷新</n-button>
         <n-button type="primary" size="small" @click="openCreate">新增专属价</n-button>
       </div>
@@ -22,6 +26,7 @@
       </n-alert>
       <n-data-table
         :columns="columns"
+        :scroll-x="1350"
         :data="prices"
         :loading="loading"
         size="small"
@@ -52,10 +57,13 @@
           <n-select v-model:value="form.sku_id" :options="skuOptions" :loading="skuLoading" placeholder="选择 SKU" />
         </n-form-item>
         <n-form-item v-if="selectedSku" label="成本价 (元)">
-          <span>¥{{ Number(selectedSku.cost_price || 0).toFixed(2) }}</span>
+          <span>¥{{ Number(selectedSku.cost_price || 0).toFixed(4) }}</span>
         </n-form-item>
         <n-form-item v-if="selectedSku" label="默认售价 (元)">
-          <span style="color: #ea580c; font-weight: 600">¥{{ calcSuggestedPrice(selectedSku).toFixed(2) }}</span>
+          <span style="color: #ea580c; font-weight: 600">{{ selectedSku.suggested_price == null ? '—' : formatMoney(selectedSku.suggested_price) }}</span>
+        </n-form-item>
+        <n-form-item v-if="selectedSku" label="最低售价 (元)">
+          {{ selectedSku.min_price == null ? '—' : formatMoney(selectedSku.min_price) }}
         </n-form-item>
         <n-form-item label="专属价 (元)" required>
           <n-input-number v-model:value="form.price" :precision="2" :min="0" style="width: 100%" />
@@ -91,16 +99,17 @@
 
 <script setup lang="ts">
 import { pinyinSelectFilter } from '@/utils/pinyin'
-import { h, ref, computed, onMounted } from 'vue'
+import { h, ref, computed, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import {
   NInputNumber, NSelect, NDataTable, useMessage, useDialog,
   type DataTableColumns,
 } from 'naive-ui'
 import { adminCustomerApi, customerSkuPriceApi, productApi, fetchAllPages, PAGE_SIZE } from '@/api'
-import { formatDate, calcSuggestedPrice } from '@/utils/format'
+import { formatDate, formatMoney } from '@/utils/format'
 import { PRICE_SOURCE } from '@/utils/dict'
 import { confirmAction } from '@/utils/confirm'
-import type { AdminCustomer, CustomerSkuPrice, CustomerSkuPricePreview, ProductSKU } from '@/types'
+import type { AdminCustomer, CustomerSkuPriceListItem, CustomerSkuPrice, CustomerSkuPricePreview, ProductSKU } from '@/types'
 import { actionBar, actionIcon } from '@/components/tableActions'
 
 const message = useMessage()
@@ -111,7 +120,7 @@ const previewing = ref(false)
 
 const customers = ref<AdminCustomer[]>([])
 const skus = ref<ProductSKU[]>([])
-const prices = ref<CustomerSkuPrice[]>([])
+const prices = ref<CustomerSkuPriceListItem[]>([])
 const filterCustomerId = ref<number | null>(null)
 
 const customerOptions = ref<{ label: string; value: number }[]>([])
@@ -160,7 +169,7 @@ function specsText(r: CustomerSkuPrice): string {
   return [r.spu_name, specs].filter(Boolean).join(' · ') || '—'
 }
 
-const columns = computed<DataTableColumns<CustomerSkuPrice>>(() => [
+const columns = computed<DataTableColumns<CustomerSkuPriceListItem>>(() => [
   { title: '客户', key: 'customer_name', width: 140 },
   { title: '商品 / SKU', key: 'sku', minWidth: 180, render: (r) => specsText(r) },
   {
@@ -174,6 +183,11 @@ const columns = computed<DataTableColumns<CustomerSkuPrice>>(() => [
       'onUpdate:value': (v: number | null) => { r.price = String(v ?? 0) },
     }),
   },
+  { title: '默认售价', key: 'suggested_price', width: 100, render: r => formatMoney(r.suggested_price) },
+  { title: '等级售价', key: 'level_price', width: 100, render: r => formatMoney(r.level_price) },
+  { title: '最低售价', key: 'min_price', width: 100, render: r => r.min_price == null ? '—' : formatMoney(r.min_price) },
+  { title: '已保存状态', key: 'below_min', width: 120, render: r => r.below_min
+    ? h('strong', { style: 'color:#dc2626' }, '低于最低售价') : '正常' },
   { title: '更新人', key: 'updated_by_name', width: 100, render: (r) => r.updated_by_name || '—' },
   { title: '更新时间', key: 'updated_at', width: 160, render: (r) => (r.updated_at ? formatDate(r.updated_at) : '—') },
   {
@@ -211,12 +225,30 @@ function openCreate() {
   showCreate.value = true
 }
 
+const route = useRoute()
+function routeFilter() {
+  const value = route.query.below_min
+  return value === 'true' || value === 'false' ? value : 'all'
+}
+const priceFilter = ref(routeFilter())
+watch(() => route.query.below_min, () => {
+  priceFilter.value = routeFilter()
+  filterCustomerId.value = null
+  loadPrices()
+})
+
+let requestId = 0
 async function loadPrices() {
+  const id = ++requestId
   loading.value = true
   try {
-    prices.value = await customerSkuPriceApi.list(filterCustomerId.value ? { customer_id: filterCustomerId.value } : {})
+    const rows = await customerSkuPriceApi.list({
+      customer_id: filterCustomerId.value ?? undefined,
+      below_min: priceFilter.value === 'all' ? undefined : priceFilter.value === 'true',
+    })
+    if (id === requestId) prices.value = rows
   } finally {
-    loading.value = false
+    if (id === requestId) loading.value = false
   }
 }
 

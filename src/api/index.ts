@@ -1,4 +1,6 @@
 import type {
+  PricePreviewLine,
+  PricePreviewResult,
   ReturnOrder,
   ReturnPreview,
   ReturnCreateInput,
@@ -9,15 +11,13 @@ import type {
   ReturnSettlementResult,
   ReturnRefundCreditInput,
   ReturnRefundCreditResult,
-  LedgerOffset,
+  LedgerOffset, SettlementBill, SettlementRequest, SettlementPreview, SettlementSide,
   StockRow,
   StockMovementRow,
   PurchasePlanPreviewPayload,
   PurchasePlanPreviewResult,
   PurchasePlanToReceiptsPayload,
   PurchasePlanToReceiptsResult,
-  SpuBatchMiniprogramPayload,
-  SpuBatchMiniprogramResult,
   MessageItem,
   MessageUnreadCount,
 } from '@/types'
@@ -118,6 +118,7 @@ import type {
   LevelPriceUpsert,
   LevelPriceRulePreview,
   CustomerSkuPrice,
+  CustomerSkuPriceListItem,
   CustomerSkuPriceUpsert,
   CustomerSkuPricePreview,
   CustomerPriceRow,
@@ -230,7 +231,7 @@ export const productApi = {
   spu: (id: number) => get<ProductSPU>(`/spus/${id}`),
   // 保存商品返回业务写操作结构 {spu, affected_customer_prices, warnings}（products.md）
   createSpu: (payload: SpuSavePayload) => post<SpuSaveResult>('/spus', payload),
-  updateSpu: (id: number, payload: SpuSavePayload) => put<SpuSaveResult>(`/spus/${id}`, payload),
+  updateSpu: (id: number, payload: Partial<SpuSavePayload>) => put<SpuSaveResult>(`/spus/${id}`, payload),
   batchMiniprogram: (payload: SpuBatchMiniprogramPayload) =>
     post<SpuBatchMiniprogramResult>('/spus/batch-miniprogram', payload),
   // 保存前预览：改成本或规则后各价格的变化和低于新最低售价的专属价（仅管理员，pricing.md §2）
@@ -239,9 +240,22 @@ export const productApi = {
     body: { cost_price?: number; price_method?: string; price_value?: number; min_price_method?: string; min_price_value?: number },
   ) => post<PriceImpact>(`/skus/${skuId}/price-impact`, body),
   removeSpu: (id: number) => del<void>(`/spus/${id}`),
-  skus: (spuId: number) =>
-    // GET /spus/{spu_id}/skus 为分页响应（SkuAdminPageResponse）；单 SPU 的 SKU 数远小于 20，单页即可覆盖
-    get<ProductSKU[] | PageResult<ProductSKU>>(`/spus/${spuId}/skus`, { params: { page: 1, page_size: PAGE_SIZE } }).then(toItems),
+  pricePreview: (items: PricePreviewLine[]) =>
+    post<{ items: PricePreviewResult[] }>('/skus/price-preview', { items }),
+  async skus(spuId: number) {
+    // 编辑页按全量差量保存，缺页、重复或拉取期间总数变化均不能继续。
+    let total: number | undefined
+    const rows = await fetchAllPages(async page => {
+      const result = await get<PageResult<ProductSKU>>(`/spus/${spuId}/skus`, { params: { page, page_size: PAGE_SIZE } })
+      total ??= result.total
+      if (total !== result.total) throw new Error('规格数量发生变化，请重新加载')
+      return result
+    })
+    if (rows.length !== total || new Set(rows.map(row => row.id)).size !== total) {
+      throw new Error('规格未完整加载，请重试')
+    }
+    return rows
+  },
   allSkus: (q: { page?: number; page_size?: number } = {}) =>
     get<ProductSKU[] | PageResult<ProductSKU>>('/skus', { params: q }).then(toItems),
   sku: (id: number) => get<ProductSKU>(`/skus/${id}`),
@@ -262,14 +276,20 @@ export const vendorApi = {
   account: (id: number) => get<VendorAccount>(`/vendors/${id}/account`),
   ledger: (id: number, q: { page?: number; page_size?: number; date_from?: string; date_to?: string } = {}) =>
     get<PageResult<VendorLedgerEntry>>(`/vendors/${id}/ledger`, { params: q }),
-  pay: (payload: { vendor_id: number; amount: string; method: string; paid_at?: string; remark?: string }) =>
-    post<{ payable_balance: string }>('/vendor-payments', payload),
+  pay: (payload: { vendor_id: number; amount: string; method: string; paid_at?: string; remark?: string }, key: string) =>
+    post<{ payable_balance: string; warnings: ApiWarning[] }>('/vendor-payments', payload, { headers: { 'Idempotency-Key': key } }),
   listOffsets: (q: { customer_id?: number; vendor_id?: number; page?: number; page_size?: number } = {}) =>
     get<PageResult<LedgerOffset>>('/ledger-offsets', { params: q }),
-  createOffset: (payload: { customer_id: number; vendor_id: number; amount: string; remark?: string }) =>
-    post<{ offset: LedgerOffset; customer_ar_balance: string; vendor_payable_balance: string }>('/ledger-offsets', payload),
-  reverseOffset: (id: number, reason: string) =>
-    post<{ offset: LedgerOffset; customer_ar_balance: string; vendor_payable_balance: string }>(`/ledger-offsets/${id}/reverse`, { reason }),
+  bills: (id: number, params: { side: SettlementSide; customer_id?: number; page: number; keyword?: string; date_from?: string; date_to?: string }) =>
+    get<PageResult<SettlementBill> & { balance: string; pending_total: string }>(`/vendors/${id}/settlement-bills`, { params }),
+  preview: (payload: SettlementRequest) => post<SettlementPreview>('/ledger-offsets/preview', payload),
+  createOffset: (payload: SettlementRequest & { snapshot: string }, key: string) =>
+    post<{ offset: LedgerOffset; customer_ar_balance: string | null; vendor_payable_balance: string }>('/ledger-offsets', payload,
+      { headers: { 'Idempotency-Key': key } }),
+  reversePreview: (id: number) => post<SettlementPreview>(`/ledger-offsets/${id}/reverse-preview`),
+  reverseOffset: (id: number, reason: string, snapshot: string, key: string) =>
+    post<{ offset: LedgerOffset; customer_ar_balance: string; vendor_payable_balance: string }>(`/ledger-offsets/${id}/reverse`,
+      { reason, snapshot }, { headers: { 'Idempotency-Key': key } }),
 }
 
 export const purchaseApi = {
@@ -292,7 +312,7 @@ export const purchaseApi = {
     vendor_id: number
     returned_at?: string
     photos?: string[]
-    items: { spu_id?: number; sku_id?: number | null; quantity: string; unit_cost: string }[]
+    items: { spu_id?: number; sku_id?: number | null; quantity: string; unit_cost: string; deduct_stock?: boolean }[]
     remark?: string
   }) => post<{ purchase_receipt: PurchaseReceipt; vendor_balance: string }>('/purchase-returns', payload),
   vendorPickups: (q: { status?: VendorPickupStatus; vendor_id?: number; date_from?: string; date_to?: string } = {}) =>
@@ -398,8 +418,8 @@ export const orderApi = {
     post<CounterOrderResult>('/orders', payload, {
       headers: { 'Idempotency-Key': `counter-${Date.now()}-${Math.random().toString(36).slice(2, 8)}` },
     }),
-  recordCreate: (payload: RecordOrderPayload) =>
-    post<CounterOrderResult>('/orders', payload),
+  recordCreate: (payload: RecordOrderPayload, key: string) =>
+    post<CounterOrderResult>('/orders', payload, { headers: { 'Idempotency-Key': key } }),
   deliver: (id: number, items?: { order_item_id: number; delivered_quantity: string }[], deliveredAt?: string, cancelReason?: string) =>
     post<CounterOrderResult>(`/orders/${id}/deliver`, { items, delivered_at: deliveredAt, cancel_reason: cancelReason }),
   reschedule: (id: number, payload: { target: 'trip' | 'pool' | 'freight' | 'local' | 'pickup'; trip_id?: number; freight_line_id?: number; ship_date?: string; depart_time?: string; freight_mode?: 'deduct' | 'store_paid' | 'customer_paid'; reason?: string }) =>
@@ -524,19 +544,19 @@ export const financeApi = {
   accountSummary: () => get<AccountSummary>('/finance/accounts/summary'),
   customerBills: (customerId: number) =>
     get<BillsResponse>(`/finance/customers/${customerId}/bills`),
-  createPayment: (payload: PaymentPayload) =>
+  createPayment: (payload: PaymentPayload, key: string) =>
     post<PaymentResult>('/finance/payments', payload, {
-      headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+      headers: { 'Idempotency-Key': key },
     }),
   // 预收抵扣未结清已送达订单（只核销账单，不改往来余额）
-  prepayOffset: (customerId: number, data: PrepayOffsetPayload) =>
+  prepayOffset: (customerId: number, data: PrepayOffsetPayload, key: string) =>
     post<PaymentResult>(`/finance/customers/${customerId}/prepay-offset`, data, {
-      headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+      headers: { 'Idempotency-Key': key },
     }),
   // 预收线下退还登记（线下已实际打款后退回买家，这里补账平账）
-  prepayRefund: (customerId: number, data: PrepayRefundPayload) =>
+  prepayRefund: (customerId: number, data: PrepayRefundPayload, key: string) =>
     post<PrepayRefundResult>(`/finance/customers/${customerId}/prepay-refund`, data, {
-      headers: { 'Idempotency-Key': `${Date.now()}-${Math.random().toString(36).slice(2, 10)}` },
+      headers: { 'Idempotency-Key': key },
     }),
   payments: (q: {
     customer_id?: number
@@ -651,14 +671,16 @@ export const levelPriceApi = {
   getDefault: (levelId: number) => get<LevelPrice>(`/level-prices/${levelId}`),
   upsert: (levelId: number, payload: LevelPriceUpsert) => put<LevelPrice>(`/level-prices/${levelId}`, payload),
   remove: (levelId: number, q: { sku_id?: number } = {}) => del<void>(`/level-prices/${levelId}`, { params: q }),
+  previewBatch: (levelId: number, items: ({ sku_id: number } & Partial<LevelPriceUpsert>)[]) =>
+    post<{ items: LevelPriceRulePreview[] }>(`/level-prices/${levelId}/preview-batch`, { items }),
   preview: (levelId: number, q: { sku_id?: number; suggested_price?: number | string } = {}) =>
     get<LevelPriceRulePreview>(`/level-prices/${levelId}/preview`, { params: q }),
 }
 
 // Price Center — customer fixed SKU prices (专属价格)
 export const customerSkuPriceApi = {
-  list: (q: { customer_id?: number; sku_id?: number } = {}) =>
-    get<CustomerSkuPrice[]>('/customer-sku-prices', { params: q }),
+  list: (q: { customer_id?: number; sku_id?: number; below_min?: boolean } = {}) =>
+    get<CustomerSkuPriceListItem[]>('/customer-sku-prices', { params: q }),
   upsert: (customerId: number, skuId: number, payload: CustomerSkuPriceUpsert) =>
     put<CustomerSkuPrice>(`/customer-sku-prices/${customerId}/${skuId}`, payload),
   remove: (customerId: number, skuId: number) => del<void>(`/customer-sku-prices/${customerId}/${skuId}`),
@@ -746,18 +768,19 @@ export const systemSettingApi = {
 
 // 优惠券（coupons.md）
 export const couponApi = {
-  listTemplates: (params: { coupon_type?: string; status?: string; keyword?: string; page?: number; page_size?: number } = {}) =>
+  listTemplates: (params: { issuable_only?: boolean; coupon_type?: string; status?: string; keyword?: string; page?: number; page_size?: number } = {}) =>
     get<PageResult<CouponTemplate>>('/coupons/templates', { params }),
-  createTemplate: (payload: CouponTemplatePayload) => post<CouponTemplate>('/coupons/templates', payload),
+  createTemplate: (payload: CouponTemplatePayload, key: string) =>
+    post<CouponTemplate>('/coupons/templates', payload, { headers: { 'Idempotency-Key': key } }),
   updateTemplate: (id: number, payload: CouponTemplatePayload) => put<CouponTemplate>(`/coupons/templates/${id}`, payload),
   updateTemplateStatus: (id: number, status: 'active' | 'disabled') =>
     patch<CouponTemplate>(`/coupons/templates/${id}/status`, { status }),
-  issue: (payload: CouponIssuePayload) =>
-    post<{ issued_customer_count: number; issued_coupon_count: number }>('/coupons/issue', payload),
+  issue: (payload: CouponIssuePayload, key: string) =>
+    post<{ issued_customer_count: number; issued_coupon_count: number }>('/coupons/issue', payload, { headers: { 'Idempotency-Key': key } }),
   listRecords: (params: { customer_id?: number; template_id?: number; coupon_type?: string; status?: string; keyword?: string; page?: number; page_size?: number } = {}) =>
     get<CustomerCouponRecordListResult>('/coupons/records', { params }),
-  voidRecord: (id: number, reason: string) =>
-    post<CustomerCouponRecord>(`/coupons/records/${id}/void`, { reason }),
+  voidRecord: (id: number, reason: string, key: string) =>
+    post<CustomerCouponRecord>(`/coupons/records/${id}/void`, { reason }, { headers: { 'Idempotency-Key': key } }),
   customerAvailable: (customerId: number, orderAmount = '0.00') =>
     get<AvailableCouponListResult>('/coupons/customer-available', {
       params: { customer_id: customerId, order_amount: orderAmount },
