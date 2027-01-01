@@ -1405,7 +1405,7 @@ onMounted(() => {
 .info-aside-card :deep(.n-card-header__extra) {
   min-width: 0;
 }
-.info-aside-card :deep(.n-card__content) {
+.info-aside-card :deep(.n-card-content) {
   position: relative;
   flex: 1;
   min-height: 0;
@@ -1532,7 +1532,7 @@ onMounted(() => {
   .info-aside-card {
     position: static;
   }
-  .info-aside-card :deep(.n-card__content) {
+  .info-aside-card :deep(.n-card-content) {
     overflow: visible;
   }
   .receipt-n-image {

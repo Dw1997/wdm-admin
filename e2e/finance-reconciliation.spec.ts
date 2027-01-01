@@ -129,3 +129,21 @@ test('仅逾期收款单大小写金额不超过往来正余额', async ({ page 
   await page.getByText(/仅逾期账单/).click()
   await expect(page.locator('body')).toHaveAttribute('data-drawn', /仅逾期.*¥900\.00.*玖佰元整/)
 })
+
+for (const mode of ['整数平', '按单平']) {
+  test(mode + '输入金额后直接切换收款方式，入账使用最终选项', async ({ page }) => {
+    await page.setViewportSize({ width: 1536, height: 1000 })
+    const { bodies } = await prepare(page)
+    if (mode === '整数平') await page.getByText(mode, { exact: true }).click()
+    else await page.getByText('WD0012', { exact: true }).first().click()
+    const amount = page.getByPlaceholder('0.00')
+    for (const [value, method] of [['12.34', '现金'], ['1000', '其他'], ['960', '支付宝'], ['1000', '微信'], ['12.34', '现金']]) {
+      await amount.fill(value)
+      await page.locator('.method-btn').filter({ hasText: method }).click()
+      await expect(page.locator('.method-btn.on')).toHaveText(method, { timeout: 1200 })
+    }
+    await page.getByText('提交平账', { exact: true }).click()
+    await expect.poll(() => bodies.length).toBe(1)
+    expect(JSON.parse(bodies[0])).toMatchObject({ amount: '12.34', method: 'cash' })
+  })
+}

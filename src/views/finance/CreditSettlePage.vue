@@ -218,6 +218,22 @@
             </n-input-number>
           </div>
 
+          <div class="field">
+            <label>收款方式</label>
+            <div class="method-grid">
+              <button
+                v-for="m in methods"
+                :key="m.value"
+                type="button"
+                class="method-btn"
+                :class="{ on: method === m.value }"
+                @click="method = m.value"
+              >
+                {{ m.label }}
+              </button>
+            </div>
+          </div>
+
           <div v-if="tailPartial && !errorText" class="settle-box" :class="tailPartial.eligible ? 'can' : 'cant'">
             <n-checkbox
               v-model:checked="settleWithRounding"
@@ -279,22 +295,6 @@
           </div>
 
           <p v-if="errorText" class="err">{{ errorText }}</p>
-
-          <div class="field">
-            <label>收款方式</label>
-            <div class="method-grid">
-              <button
-                v-for="m in methods"
-                :key="m.value"
-                type="button"
-                class="method-btn"
-                :class="{ on: method === m.value }"
-                @click="method = m.value"
-              >
-                {{ m.label }}
-              </button>
-            </div>
-          </div>
 
           <div class="field">
             <label>收款时间 <em>可回填历史，影响对账单归期</em></label>

@@ -115,8 +115,10 @@ function address(r: Vendor) {
 
 const columns = computed<DataTableColumns<Vendor>>(() => [
   {
-    title: '名称', key: 'name', width: 180, ellipsis: { tooltip: true },
-    render: (r) => h(NButton, { text: true, type: 'primary', onClick: () => openEdit(r) }, { default: () => r.name }),
+    title: '名称', key: 'name', width: 180, ellipsis: true,
+    render: (r) => h(NButton, {
+      text: true, type: 'primary', title: r.name, onClick: () => openEdit(r),
+    }, { default: () => r.name }),
   },
   { title: '类型', key: 'type', width: 100, render: (r) => h(NTag, { size: 'small' }, { default: () => vendorTypeLabel(r.type) }) },
   { title: '手机号', key: 'phone', width: 130, render: (r) => r.phone || '—' },
